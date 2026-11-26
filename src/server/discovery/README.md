@@ -97,3 +97,38 @@ own records. The seeded verified owner is inspected without changing its records
 Tests cover role and cross-owner denial, injected verification fields, commercial
 and consent gates, stale decisions, atomic rollback, duplicate retries, both modes,
 state projections, 44px controls, reflow, and Light/Dark axe accessibility checks.
+
+## Discovery analysis and review (Step 4C)
+
+Owners run analysis from the Living Project Profile. This requires a draft
+with recorded privacy acknowledgment and verified noncommercial eligibility.
+The default offline provider requires no credentials or network. It organizes
+saved answers as proposals and asks about gaps. To send eligible draft context
+to OpenAI, set `AI_PROVIDER=openai` and `OPENAI_API_KEY`. Set `AI_MODEL` to select
+a compatible Responses API model. The default is `gpt-4.1-mini`. Other provider
+settings currently use offline analysis. Browser tests force offline mode.
+
+The request sends the full authorized chronological source history and latest
+safe profile projection as untrusted JSON data, separate from instructions. It
+includes superseded wording and excludes restricted records. The context limit
+is `AI_MAX_CONTEXT_TOKENS` (default 32000) with 4096 tokens reserved for output.
+OpenAI counts the full input before generation. Offline analysis checks a
+conservative UTF-8 byte count. Overflow flags the draft for human assistance
+with its original evidence intact. Provider errors and invalid output preserve
+saved answers and profile revisions. The audit event records the model, prompt
+version, outcome, and originating revisions without the prompt or raw output.
+
+A revision and context digest check prevents late output from replacing newer
+work. Claims reference current, non-redacted stakeholder evidence. Owners can
+confirm a proposal, document a correction, answer a follow-up, or request human
+help. Corrections append a dedicated source record. Later corrections of that
+section link to the prior owner correction, while earlier mixed-topic answers
+and profile revisions remain available. Proposed categories, complexity, and
+candidate project slices are guidance for human review.
+
+The request overview shows consent, eligibility, required answers, captured
+profile sections, original history, and existing child projects. The interview
+and overview share one server-side gate for submission. Owners can request
+review once the four discovery answers are captured and noncommercial
+eligibility is verified. The transition creates an audit receipt and leaves
+discovery read-only. Model recommendations do not approve or publish projects.

@@ -24,6 +24,6 @@ export default defineConfig({
     command: "npm run start -- --hostname 127.0.0.1 --port 3196",
     url: "http://127.0.0.1:3196/api/health",
     reuseExistingServer: false,
-    env: { APP_URL: "http://127.0.0.1:3196", AUTH_SECRET: process.env.CIVICSPEC_BROWSER_AUTH_SECRET },
+    env: { APP_URL: "http://127.0.0.1:3196", AUTH_SECRET: process.env.CIVICSPEC_BROWSER_AUTH_SECRET, AI_PROVIDER: "disabled" },
   },
 });

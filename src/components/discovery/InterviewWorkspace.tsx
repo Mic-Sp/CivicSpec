@@ -12,7 +12,7 @@ import { currentAnswers, isResolved, modeNames, nextChatQuestion, questions, unk
   type Interview, type InterviewChange, type QuestionKey } from "@/lib/discovery";
 import { AnswerOverview, DiscoveryHistory } from "./DiscoverySources";
 
-type Destination = { mode: IntakeMode; step: number; exit?: true };
+type Destination = { mode: IntakeMode; step: number; exit?: string };
 
 export function InterviewWorkspace({ initial, accountId }: { initial: Interview; accountId: string }) {
   const [draft, setDraft] = useState(initial);
@@ -66,7 +66,7 @@ export function InterviewWorkspace({ initial, accountId }: { initial: Interview;
       return;
     }
     if (target.exit && content === undefined) {
-      router.push("/app/submissions");
+      router.push(target.exit);
       return;
     }
     const payload = {
@@ -97,7 +97,7 @@ export function InterviewWorkspace({ initial, accountId }: { initial: Interview;
       lastChange.current = null;
       setAnnouncement(submit ? "Request submitted for review." :
         target.mode !== draft.mode ? `Switched to ${modeNames[target.mode]}. Progress saved.` : "Discovery saved.");
-      if (target.exit) router.push("/app/submissions");
+      if (target.exit) router.push(target.exit);
     } catch {
       setError("We couldn’t confirm this save. Your text is still here. Try again.");
       setAnnouncement("");
@@ -184,12 +184,14 @@ export function InterviewWorkspace({ initial, accountId }: { initial: Interview;
             <button type="button" className="secondary-button" disabled={pending}
               onClick={() => navigate({ ...here, step: draft.step - 1 })}>Back</button>}
           {draft.canEdit ? <button type="button" className="secondary-button" disabled={pending}
-            onClick={() => navigate({ ...here, exit: true })}>Save and exit</button>
+            onClick={() => navigate({ ...here, exit: "/app/submissions" })}>Save and exit</button>
             : <Link className="secondary-button" href="/app">Back to dashboard</Link>}
         </div>
       </section>
       <aside className="workspace-panel discovery-profile" aria-labelledby="profile-heading">
         <h2 id="profile-heading">Living project profile</h2>
+        {draft.canEdit && <button type="button" className="secondary-button" disabled={pending}
+          onClick={() => navigate({ ...here, exit: `/app/submissions/${encodeURIComponent(draft.id)}/profile` })}>Inspect living project profile</button>}
         <AnswerOverview sources={draft.sources} />
       </aside>
     </div>

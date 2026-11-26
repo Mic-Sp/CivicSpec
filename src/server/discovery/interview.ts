@@ -7,6 +7,7 @@ import { canStartPrivateDraft } from "@/lib/owner-intake";
 import { AuthError } from "@/server/auth/errors";
 import type { AuthUser } from "@/server/auth/user";
 import { SubmissionUnavailableError } from "./owner-service";
+import { activeProfile } from "@/lib/project-profile";
 
 const changeSchema = z.object({
   requestId: z.uuid(),
@@ -34,7 +35,7 @@ function writable(submission: Submission) {
   return submission.state === "DRAFT" && !!submission.organization && canStartPrivateDraft(submission.organization);
 }
 
-async function history(db: Prisma.TransactionClient, id: string): Promise<DiscoverySource[]> {
+export async function readDiscoveryHistory(db: Prisma.TransactionClient, id: string): Promise<DiscoverySource[]> {
   const rows = await db.discoverySourceRecord.findMany({
     where: { submissionId: id }, orderBy: { sequenceNumber: "asc" },
     select: { id: true, sequenceNumber: true, inputMode: true, authorRole: true, questionKey: true,
@@ -44,6 +45,17 @@ async function history(db: Prisma.TransactionClient, id: string): Promise<Discov
     ...source, content: isRedacted ? null : content, questionText: isRedacted ? null : questionText,
     createdAt: createdAt.toISOString(),
   }));
+}
+
+export async function lockDiscoveryOwner(tx: Prisma.TransactionClient, userId: string, id: string) {
+  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+  const owner = await tx.user.findUnique({
+    where: { id: userId }, select: { isSuspended: true, roles: { where: { role: "PROBLEM_OWNER" }, select: { role: true } } },
+  });
+  if (!owner || owner.isSuspended) throw new AuthError(401);
+  if (!owner.roles.length) throw new SubmissionUnavailableError();
+  const rows = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "ProblemSubmission" WHERE "id" = ${id} AND "ownerId" = ${userId} FOR UPDATE`;
+  if (!rows.length) throw new SubmissionUnavailableError();
 }
 
 export function createInterviewService(database: PrismaClient, resolveUser: () => Promise<AuthUser | null>) {
@@ -79,7 +91,7 @@ export function createInterviewService(database: PrismaClient, resolveUser: () =
       revision: submission.version,
       savedAt: (submission.draftState?.lastSavedAt ?? submission.updatedAt).toISOString(),
       canEdit, canSubmit: canEdit && submission.organization?.eligibilityStatus === "VERIFIED",
-      readOnlyReason, sources: await history(db, submission.id),
+      readOnlyReason, sources: await readDiscoveryHistory(db, submission.id),
     };
   }
 
@@ -98,13 +110,7 @@ export function createInterviewService(database: PrismaClient, resolveUser: () =
       // Includes the payload, so using a receipt for different content cannot acknowledge that content.
       const receipt = createHash("sha256").update(JSON.stringify(change)).digest("hex");
       return database.$transaction(async tx => {
-        await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR UPDATE`;
-        const owner = await tx.user.findUnique({
-          where: { id: user.id }, select: { isSuspended: true, roles: { where: { role: "PROBLEM_OWNER" }, select: { role: true } } },
-        });
-        if (!owner || owner.isSuspended) throw new AuthError(401);
-        if (!owner.roles.length) throw new SubmissionUnavailableError();
-        await tx.$queryRaw`SELECT "id" FROM "ProblemSubmission" WHERE "id" = ${id} AND "ownerId" = ${user.id} FOR UPDATE`;
+        await lockDiscoveryOwner(tx, user.id, id);
         let submission = await load(tx, where);
         if (submission.organizationId) {
           await tx.$queryRaw`SELECT "id" FROM "Organization" WHERE "id" = ${submission.organizationId} FOR UPDATE`;
@@ -116,7 +122,7 @@ export function createInterviewService(database: PrismaClient, resolveUser: () =
         }
         if (!writable(submission)) throw new InterviewError("This draft can’t be edited. Check the request status and your owner eligibility.");
         if (submission.version !== change.revision) throw new InterviewError("This draft changed in another session. Keep a copy of any unsaved text, then reload the latest draft.");
-        const sources = await history(tx, id);
+        const sources = await readDiscoveryHistory(tx, id);
         const answers = currentAnswers(sources);
         const draft = submission.draftState;
         if (change.submit && change.answer) throw new InterviewError("Save your changes before submitting for review.");
@@ -142,14 +148,12 @@ export function createInterviewService(database: PrismaClient, resolveUser: () =
               // Only the lineage pointer changes. Original content and question context stay intact.
               await tx.discoverySourceRecord.update({ where: { id: previous.id }, data: { supersededById: saved.id } });
             }
-            const latest = currentAnswers(await history(tx, id));
-            const profile = await tx.projectProfile.findFirst({ where: { submissionId: id }, orderBy: { revisionNumber: "desc" }, select: { revisionNumber: true } });
+            const latest = await readDiscoveryHistory(tx, id);
+            const profile = await tx.projectProfile.findFirst({ where: { submissionId: id }, orderBy: { revisionNumber: "desc" }, select: { revisionNumber: true, structuredData: true } });
+            const next = activeProfile(profile?.structuredData, latest);
             await tx.projectProfile.create({ data: {
               submissionId: id, revisionNumber: (profile?.revisionNumber ?? 0) + 1,
-              structuredData: { format: "manual-discovery-v1", sections: questions.map(({ key }) => {
-                const source = latest.get(key);
-                return { key, status: isResolved(source) ? "CAPTURED" : "UNRESOLVED", sourceIds: source ? [source.id] : [] };
-              }) },
+              structuredData: { ...next, advisory: null, followUps: [] },
             } });
           }
         }
