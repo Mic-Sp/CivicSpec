@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { OwnerStatusBadge } from "./OwnerStatusBadge";
+import { ownerCanEditDiscovery } from "@/lib/intake-review";
 import type { createOwnerService } from "@/server/discovery/owner-service";
 
 type Submission = Awaited<ReturnType<ReturnType<typeof createOwnerService>["get"]>>;
@@ -13,7 +14,7 @@ export function ChildProjects({ submission }: { submission: Submission }) {
 export function SubmissionSummary({ submission }: { submission: Submission }) {
   return <article className="workspace-panel submission-card"><h2>{submission.title}</h2><OwnerStatusBadge status={submission.state} />
     <p>Last saved: <SavedTime date={submission.draftState?.lastSavedAt ?? submission.updatedAt} /></p>
-    <div className="owner-actions">{submission.state === "DRAFT" && <Link className="primary-button" href={`/app/submissions/${encodeURIComponent(submission.id)}/interview`}>Resume draft</Link>}<Link className="secondary-button" href={`/app/submissions/${encodeURIComponent(submission.id)}`}>Inspect request</Link></div>
+    <div className="owner-actions">{ownerCanEditDiscovery(submission.state) && <Link className="primary-button" href={`/app/submissions/${encodeURIComponent(submission.id)}/interview`}>Resume draft</Link>}<Link className="secondary-button" href={`/app/submissions/${encodeURIComponent(submission.id)}`}>Inspect request</Link></div>
     <ChildProjects submission={submission} />
   </article>;
 }

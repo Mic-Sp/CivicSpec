@@ -7,6 +7,7 @@ import { ChildProjects, SavedTime } from "@/components/owner/SubmissionSummary";
 import { OwnerStatusBadge } from "@/components/owner/OwnerStatusBadge";
 import { prisma } from "@/lib/prisma";
 import { capturedSections, sectionKeys, sections } from "@/lib/project-profile";
+import { ownerCanEditDiscovery } from "@/lib/intake-review";
 import { getCurrentUser } from "@/server/auth";
 import { requireOwnerPage, getOwnerSubmission } from "@/server/discovery/owner-request";
 import { SubmissionUnavailableError } from "@/server/discovery/owner-service";
@@ -38,6 +39,11 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
       <Link className="secondary-button" href="/app/submissions">Back to my submissions</Link>
     </div>
     {view.escalation && <p className="owner-notice">{view.escalation}</p>}
+    {view.clarification && <section className="workspace-panel" aria-labelledby="reviewer-feedback">
+      <h2 id="reviewer-feedback">Reviewer requested clarification</h2>
+      <p className="verbatim">{view.clarification}</p>
+      <p>Update your saved discovery answers, then submit the request again.</p>
+    </section>}
     <section className="workspace-panel" aria-labelledby="readiness-heading">
       <h2 id="readiness-heading">Review readiness</h2>
       <ul className="owner-records">
@@ -53,7 +59,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
           return <li key={key}><Icon size={18} aria-hidden="true" />{sections[key]} · {found ? "Captured" : "Unresolved"}</li>;
         })}
       </ul>
-      {view.state === "DRAFT" && <>
+      {ownerCanEditDiscovery(view.state) && <>
         {!ready && <p>Record the privacy acknowledgment, verify noncommercial eligibility, and complete the four discovery answers before submitting.</p>}
         {ready && <p>A person will review your request and its original answers. Submitting moves the request out of draft editing.</p>}
         <DiscoveryUpdate action={action} version={view.version} kind="submit" label="Submit for review" disabled={!ready} />

@@ -149,6 +149,7 @@ model User {
   sandboxCalibrations    SandboxCalibration[]
   organizations          OrganizationMember[]
   submissions            ProblemSubmission[]
+  intakeReviews          ProblemSubmission[]     @relation("IntakeReviewer")
   assignments            ProjectAssignment[]
   reviews                Review[]
   acceptances            AcceptanceRecord[]
@@ -309,6 +310,7 @@ model ProblemSubmission {
   id                   String          @id @default(cuid())
   ownerId              String
   organizationId       String?
+  intakeReviewerId     String?
   title                String
   state                SubmissionState @default(DRAFT)
   privacyNoticeAckAt   DateTime?       // Must be set before recording discovery (FR-111)
@@ -319,10 +321,14 @@ model ProblemSubmission {
 
   owner          User                    @relation(fields: [ownerId], references: [id])
   organization   Organization?           @relation(fields: [organizationId], references: [id])
+  intakeReviewer User?                   @relation("IntakeReviewer", fields: [intakeReviewerId], references: [id], onDelete: SetNull)
   draftState     DiscoveryDraftState?
   sourceRecords  DiscoverySourceRecord[]
   profileRevs    ProjectProfile[]
   projects       Project[]
+  specificationDrafts Specification[]
+
+  @@index([state, intakeReviewerId])
 }
 
 // Preserves mode preference and wizard step across devices without duplicating submissions (FR-146)
@@ -432,7 +438,11 @@ model AnonymousProjectProfile {
 
 model Specification {
   id                   String    @id @default(cuid())
-  projectId            String
+  projectId            String?
+  submissionId         String?   // Submission-level drafts precede child projects.
+  draftedById          String?
+  templateId           String?
+  technicalStack       String?
   versionNumber        Int
   isActiveApproved     Boolean   @default(false)
   title                String
@@ -454,10 +464,18 @@ model Specification {
   techApprovedAt       DateTime?
   createdAt            DateTime  @default(now())
 
-  project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project      Project?      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  submission   ProblemSubmission? @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  template     RepositoryTemplate? @relation(fields: [templateId], references: [id], onDelete: Restrict)
   requirements Requirement[]
 
   @@unique([projectId, versionNumber])
+  @@unique([submissionId, versionNumber])
+}
+
+enum RequirementConstraintOrigin {
+  REVIEWER
+  SYSTEM
 }
 
 model Requirement {
@@ -467,6 +485,8 @@ model Requirement {
   statement       String
   status          ClaimStatus @default(PROPOSED)
   supersededById  String?
+  constraintOrigin RequirementConstraintOrigin?
+  constraintRationale String?
 
   specification Specification       @relation(fields: [specificationId], references: [id], onDelete: Cascade)
   sources       RequirementSource[]
@@ -550,6 +570,7 @@ model RepositoryTemplate {
   hasDeployButton     Boolean  @default(false)
   isActive            Boolean  @default(true)
   createdAt           DateTime @default(now())
+  specificationDrafts Specification[]
 }
 
 model RepositoryReference {

@@ -8,6 +8,7 @@ import { AuthError } from "@/server/auth/errors";
 import type { AuthUser } from "@/server/auth/user";
 import { SubmissionUnavailableError } from "./owner-service";
 import { activeProfile } from "@/lib/project-profile";
+import { ownerCanEditDiscovery } from "@/lib/intake-review";
 
 const changeSchema = z.object({
   requestId: z.uuid(),
@@ -32,7 +33,7 @@ type Submission = Prisma.ProblemSubmissionGetPayload<{ select: typeof select }>;
 export class InterviewError extends Error {}
 
 function writable(submission: Submission) {
-  return submission.state === "DRAFT" && !!submission.organization && canStartPrivateDraft(submission.organization);
+  return ownerCanEditDiscovery(submission.state) && !!submission.organization && canStartPrivateDraft(submission.organization);
 }
 
 export async function readDiscoveryHistory(db: Prisma.TransactionClient, id: string): Promise<DiscoverySource[]> {
@@ -81,7 +82,7 @@ export function createInterviewService(database: PrismaClient, resolveUser: () =
     const ownsDraft = submission.ownerId === user.id && user.roles.includes("PROBLEM_OWNER");
     const canEdit = ownsDraft && writable(submission);
     let readOnlyReason = null;
-    if (submission.state !== "DRAFT") readOnlyReason = "This request is outside draft discovery. You can inspect its saved history.";
+    if (!ownerCanEditDiscovery(submission.state)) readOnlyReason = "This request is outside draft discovery. You can inspect its saved history.";
     else if (!ownsDraft) readOnlyReason = "You’re viewing the owner’s saved discovery history.";
     else if (!canEdit) readOnlyReason = "Check your owner eligibility before continuing this draft.";
     return {

@@ -21,12 +21,12 @@ export const workspaceContent: Record<RoleType, { title: string; introduction: s
   },
   REVIEWER: {
     title: "Reviewer dashboard", introduction: "A place for independent review and clear, actionable feedback.",
-    next: "Review your account details. Specification and implementation review queues will appear here when available.",
-    sections: [{ name: "Specification queue", description: "Review scope, criteria, and source-supported requirements." }, { name: "Implementation queue", description: "Review implementation evidence for the exact delivered revision." }, { name: "Review history", description: "Follow your review decisions and feedback." }],
+    next: "Open the specification queue to review requests, eligibility attestations, and source evidence.",
+    sections: [{ name: "Specification queue", description: "Review scope, criteria, and source-supported requirements.", href: "/app/review" }, { name: "Implementation queue", description: "Review implementation evidence for the exact delivered revision." }, { name: "Review history", description: "Follow your review decisions and feedback." }],
   },
   ADMIN: {
     title: "Administrator dashboard", introduction: "A place to support safe, accountable pilot operations.",
     next: "Review your account details. Operational tools will become available as pilot workflows are introduced.",
-    sections: [{ name: "Operations", description: "Follow pilot operations and readiness." }, { name: "People and roles", description: "Manage authorized participation through reviewed processes." }, { name: "Audit", description: "Inspect consequential actions and their recorded rationale." }],
+    sections: [{ name: "Specification queue", description: "Oversee intake reviews and eligibility decisions.", href: "/app/review" }, { name: "Operations", description: "Follow pilot operations and readiness." }, { name: "People and roles", description: "Manage authorized participation through reviewed processes." }, { name: "Audit", description: "Inspect consequential actions and their recorded rationale." }],
   },
 };

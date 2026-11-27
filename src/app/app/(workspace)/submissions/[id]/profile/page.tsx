@@ -7,6 +7,7 @@ import { OwnerStatusBadge } from "@/components/owner/OwnerStatusBadge";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { sectionKeys, sectionQuestions, sections } from "@/lib/project-profile";
+import { ownerCanEditDiscovery } from "@/lib/intake-review";
 import { configuredDiscoveryProvider } from "@/server/ai/discovery-provider";
 import { getCurrentUser } from "@/server/auth";
 import { requireOwnerPage } from "@/server/discovery/owner-request";
@@ -36,7 +37,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
       {view.consent && <Link className="secondary-button" href={`${path}/interview`}>{view.editable ? "Resume discovery" : "Open discovery history"}</Link>}
     </div>
     {view.escalation && <p className="owner-notice" role="status">{view.escalation}</p>}
-    {view.state === "DRAFT" && view.consent && <section className="workspace-panel" aria-labelledby="analysis-heading">
+    {ownerCanEditDiscovery(view.state) && view.consent && <section className="workspace-panel" aria-labelledby="analysis-heading">
       <h2 id="analysis-heading">Discovery analysis</h2>
       <p>{external ? "Running analysis shares the saved discovery history and current profile with the configured AI provider, OpenAI." : "Offline analysis organizes your saved answers and suggests follow-up questions."}</p>
       {!view.verified && <p>Verify noncommercial eligibility before running analysis.</p>}

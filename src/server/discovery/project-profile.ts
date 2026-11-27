@@ -5,6 +5,7 @@ import { z } from "zod";
 import { currentAnswers, isResolved, questions, unknownAnswer } from "@/lib/discovery";
 import { activeProfile, sectionQuestions, sectionSchema, type Profile } from "@/lib/project-profile";
 import { canStartPrivateDraft } from "@/lib/owner-intake";
+import { ownerCanEditDiscovery } from "@/lib/intake-review";
 import { analyzeDiscovery, mergeAnalysis } from "@/server/ai/analyze-discovery";
 import { promptVersion, type DiscoveryProvider } from "@/server/ai/discovery-provider";
 import { AuthError } from "@/server/auth/errors";
@@ -57,7 +58,7 @@ export function createProfileService(database: PrismaClient, resolveUser: () => 
       select: { revisionNumber: true, structuredData: true, modelId: true, promptVersion: true },
     }) : null;
     const profile = activeProfile(latest?.structuredData, sources);
-    const editable = submission.state === "DRAFT" && !!submission.privacyNoticeAckAt && !!submission.organization && canStartPrivateDraft(submission.organization);
+    const editable = ownerCanEditDiscovery(submission.state) && !!submission.privacyNoticeAckAt && !!submission.organization && canStartPrivateDraft(submission.organization);
     const answers = currentAnswers(sources);
     return { submission, sources, profile, latest, editable, verified: editable && submission.organization?.eligibilityStatus === "VERIFIED",
       capturedAnswers: questions.filter(question => isResolved(answers.get(question.key))).length };
@@ -89,10 +90,14 @@ export function createProfileService(database: PrismaClient, resolveUser: () => 
       const user = await owner();
       const snapshot = await database.$transaction(tx => load(tx, id, user.id), { isolationLevel: "RepeatableRead", timeout: 15000 });
       const { submission, sources, profile, latest, editable, verified, capturedAnswers } = snapshot;
+      const clarification = submission.state === "CLARIFICATION_REQUIRED" ? await database.auditEvent.findFirst({
+        where: { entityType: "ProblemSubmission", entityId: id, action: "INTAKE_CLARIFICATION_REQUESTED" },
+        orderBy: { createdAt: "desc" }, select: { rationale: true },
+      }) : null;
       return {
         accountId: user.id, id, title: submission.title, state: submission.state, version: submission.version,
         consent: !!submission.privacyNoticeAckAt, eligibility: submission.organization?.eligibilityStatus ?? null,
-        editable, verified, capturedAnswers, sources, profile,
+        editable, verified, capturedAnswers, sources, profile, clarification: clarification?.rationale ?? null,
         profileRevision: latest?.revisionNumber ?? 0, model: latest?.modelId,
         escalation: submission.aiEscalationReason ? escalationMessages[submission.aiEscalationReason] ?? "A human review was requested." : null,
       };
@@ -135,7 +140,7 @@ export function createProfileService(database: PrismaClient, resolveUser: () => 
       const change = command.data;
       return database.$transaction(async tx => {
         const current = await lock(tx, id, user.id);
-        if (!current.submission.privacyNoticeAckAt || current.submission.state !== "DRAFT") throw new ProfileError("This request is outside draft discovery.");
+        if (!current.submission.privacyNoticeAckAt || !ownerCanEditDiscovery(current.submission.state)) throw new ProfileError("This request is outside draft discovery.");
         if (current.submission.version !== change.version) throw new ProfileError("The draft changed. Keep any unsaved text and reload before saving.");
         if (change.kind !== "help" && !current.editable) throw new ProfileError("Check owner eligibility before editing the profile.");
         if (change.kind === "help") {

@@ -330,3 +330,29 @@ h1 {
 .profile-checks li { display: flex; align-items: center; gap: var(--space-2); }
 .profile-checks svg { flex-shrink: 0; }
 .profile-slices { margin-block: var(--space-4); padding-inline-start: var(--space-6); list-style: disc; }
+
+.review-workbench { overflow-wrap: anywhere; }
+.review-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+@media (min-width: 72rem) {
+  .review-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+}
+.review-context, .review-authoring { display: grid; min-width: 0; gap: var(--space-6); }
+.review-labels { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.review-entries { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-4); margin-block-start: var(--space-4); }
+.review-entries > li { padding: var(--space-4); border: 1px solid var(--color-border-decorative); border-radius: var(--radius-control); min-width: 0; }
+.review-entries h3 { margin-block-end: var(--space-3); }
+.review-form, .review-fields { display: grid; gap: var(--space-4); min-width: 0; }
+.review-form { justify-items: start; }
+.review-form > .form-field, .review-form > fieldset { width: 100%; }
+.review-form textarea, .review-form select {
+  width: 100%; min-width: 0; min-height: var(--control-min-height); padding: var(--space-2) var(--space-3);
+  color: var(--color-text-primary); background: var(--color-surface); border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-control); font: inherit;
+}
+.review-form textarea { resize: vertical; }
+.review-form :disabled { cursor: default; }
+.review-requirement { padding: var(--space-3); border: 1px solid var(--color-border-decorative); border-radius: var(--radius-control); }
+.review-requirement legend { font-weight: 600; padding-inline: var(--space-2); }
+.review-details summary { display: list-item; align-content: center; min-height: var(--control-min-height); color: var(--color-accent-text); cursor: pointer; }
+.review-details .terms-choice { margin-block-end: var(--space-2); }
+.review-workbench :target, .profile-view :target { outline: var(--focus-outline-width) solid var(--color-focus-ring); outline-offset: var(--focus-outline-offset); }
