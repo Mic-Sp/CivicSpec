@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CheckCircle2, CircleHelp } from "lucide-react";
 import { notFound } from "next/navigation";
+import { OwnerClarification } from "@/components/discovery/OwnerClarification";
 import { DiscoveryUpdate } from "@/components/discovery/DiscoveryUpdate";
 import { ChildProjects, SavedTime } from "@/components/owner/SubmissionSummary";
 import { OwnerStatusBadge } from "@/components/owner/OwnerStatusBadge";
@@ -31,6 +32,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
   const action = updateDiscovery.bind(null, id, view.accountId);
   return <div className="owner-view">
     <p className="eyebrow">Request overview</p><h1>{submission.title}</h1>
+    {view.state === "CLARIFICATION_REQUIRED" && <OwnerClarification id={id} accountId={view.accountId} />}
     <OwnerStatusBadge status={view.state} /><p>Last saved <SavedTime date={submission.draftState?.lastSavedAt ?? submission.updatedAt} /></p>
     <div className="owner-actions">
       {view.consent && <Link className="secondary-button" href={`${path}/profile`}>Inspect living project profile</Link>}
@@ -39,11 +41,6 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
       <Link className="secondary-button" href="/app/submissions">Back to my submissions</Link>
     </div>
     {view.escalation && <p className="owner-notice">{view.escalation}</p>}
-    {view.clarification && <section className="workspace-panel" aria-labelledby="reviewer-feedback">
-      <h2 id="reviewer-feedback">Reviewer requested clarification</h2>
-      <p className="verbatim">{view.clarification}</p>
-      <p>Update your saved discovery answers, then submit the request again.</p>
-    </section>}
     <section className="workspace-panel" aria-labelledby="readiness-heading">
       <h2 id="readiness-heading">Review readiness</h2>
       <ul className="owner-records">

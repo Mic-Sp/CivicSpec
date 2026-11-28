@@ -121,7 +121,14 @@ test("single-role seeded accounts show only their role and shared views omit con
     expect((await postPreference(page, { expectedUserId: id, activeRole: "ADMIN" })).status).toBe(403);
     const available = local === "owner" ? ["/app", "/app/account", "/app/owner/eligibility", "/app/submissions", "/app/submissions/new"]
       : local === "reviewer" ? ["/app", "/app/account", "/app/review"] : ["/app", "/app/account"];
-    for (const href of await page.locator('.workspace-shell a[href^="/app"]').evaluateAll(links => links.map(link => link.getAttribute("href")))) expect(available).toContain(href);
+    for (const href of await page.locator('.workspace-sidebar a[href^="/app"], .workspace-header a[href^="/app"], .dashboard .status-card a[href^="/app"]').evaluateAll(links => links.map(link => link.getAttribute("href")))) expect(available).toContain(href);
+    const actions = await page.locator('#workspace-alerts a').evaluateAll(links => links.map(link => link.getAttribute("href")));
+    if (local.startsWith("builder-")) expect(actions).toEqual([]);
+    expect([...available, ...actions]).toContain(await page.locator(".dashboard .next-action a").getAttribute("href"));
+    for (const href of actions) {
+      if (local === "owner") expect(href).toMatch(/^\/app\/(?:submissions\/[^/?#]+#clarification-response|owner\/eligibility\?record=[^#]+#eligibility-details-heading)$/);
+      else expect(href).toMatch(/^\/app\/review(?:\/[^/?#]+|\/eligibility\/[^/?#]+|\?request=[^&]+)$/);
+    }
     await signOut(page);
   }
 });

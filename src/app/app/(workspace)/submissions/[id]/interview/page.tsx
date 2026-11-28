@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { ClarificationResponse } from "@/components/discovery/ClarificationResponse";
 import { InterviewWorkspace } from "@/components/discovery/InterviewWorkspace";
 import { prisma } from "@/lib/prisma";
 import { requireAuthentication } from "@/server/auth";
@@ -15,5 +16,8 @@ export default async function InterviewPage({ params }: { params: Promise<{ id: 
     if (error instanceof SubmissionUnavailableError) notFound();
     throw error;
   });
-  return <InterviewWorkspace key={`${user.id}:${id}`} initial={interview} accountId={user.id} />;
+  return <>
+    {user.roles.includes("PROBLEM_OWNER") && interview.clarification && <ClarificationResponse initial={interview} accountId={user.id} />}
+    <InterviewWorkspace key={`${user.id}:${id}`} initial={interview} accountId={user.id} />
+  </>;
 }

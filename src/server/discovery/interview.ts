@@ -8,9 +8,10 @@ import { AuthError } from "@/server/auth/errors";
 import type { AuthUser } from "@/server/auth/user";
 import { SubmissionUnavailableError } from "./owner-service";
 import { activeProfile } from "@/lib/project-profile";
+import { ownerSubmissionScope } from "./owner-scope";
 import { ownerCanEditDiscovery } from "@/lib/intake-review";
 
-const changeSchema = z.object({
+export const changeSchema = z.object({
   requestId: z.uuid(),
   revision: z.number().int().positive().max(2147483646),
   mode: z.enum(["CHAT", "WIZARD"]),
@@ -20,6 +21,8 @@ const changeSchema = z.object({
     content: z.string().max(4000).refine(value => Boolean(value.trim()) && !value.includes("\u0000")),
     replaces: z.string().min(1).max(128).nullable(),
   }).strict().optional(),
+  responseForm: z.literal(true).optional(),
+  clarification: z.string().max(4000).refine(value => Boolean(value.trim()) && !value.includes("\u0000")).optional(),
   submit: z.literal(true).optional(),
 }).strict();
 
@@ -55,8 +58,16 @@ export async function lockDiscoveryOwner(tx: Prisma.TransactionClient, userId: s
   });
   if (!owner || owner.isSuspended) throw new AuthError(401);
   if (!owner.roles.length) throw new SubmissionUnavailableError();
-  const rows = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "ProblemSubmission" WHERE "id" = ${id} AND "ownerId" = ${userId} FOR UPDATE`;
-  if (!rows.length) throw new SubmissionUnavailableError();
+  const scoped = { id, ...ownerSubmissionScope(userId) };
+  if (!await tx.problemSubmission.findFirst({ where: scoped, select: { id: true } })) throw new SubmissionUnavailableError();
+  await tx.$queryRaw`SELECT "id" FROM "ProblemSubmission" WHERE "id" = ${id} FOR UPDATE`;
+  const current = await tx.problemSubmission.findFirst({ where: scoped, select: { organizationId: true } });
+  if (!current) throw new SubmissionUnavailableError();
+  if (current.organizationId) {
+    await tx.$queryRaw`SELECT "id" FROM "Organization" WHERE "id" = ${current.organizationId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT "id" FROM "OrganizationMember" WHERE "organizationId" = ${current.organizationId} AND "userId" = ${userId} FOR SHARE`;
+  }
+  if (!await tx.problemSubmission.findFirst({ where: scoped, select: { id: true } })) throw new SubmissionUnavailableError();
 }
 
 export function createInterviewService(database: PrismaClient, resolveUser: () => Promise<AuthUser | null>) {
@@ -69,7 +80,7 @@ export function createInterviewService(database: PrismaClient, resolveUser: () =
   function access(user: AuthUser, id: string, write = false): Prisma.ProblemSubmissionWhereInput {
     if (!write && user.roles.includes("ADMIN")) return { id, privacyNoticeAckAt: { not: null } };
     if (!user.roles.includes("PROBLEM_OWNER")) throw new SubmissionUnavailableError();
-    return { id, ownerId: user.id, privacyNoticeAckAt: { not: null } };
+    return { id, ...ownerSubmissionScope(user.id), privacyNoticeAckAt: { not: null } };
   }
 
   async function load(db: Prisma.TransactionClient, where: Prisma.ProblemSubmissionWhereInput) {
@@ -79,20 +90,29 @@ export function createInterviewService(database: PrismaClient, resolveUser: () =
   }
 
   async function snapshot(db: Prisma.TransactionClient, submission: Submission, user: AuthUser): Promise<Interview> {
-    const ownsDraft = submission.ownerId === user.id && user.roles.includes("PROBLEM_OWNER");
+    const ownsDraft = user.roles.includes("PROBLEM_OWNER") && !!await db.problemSubmission.findFirst({
+      where: { id: submission.id, ...ownerSubmissionScope(user.id) }, select: { id: true },
+    });
     const canEdit = ownsDraft && writable(submission);
     let readOnlyReason = null;
     if (!ownerCanEditDiscovery(submission.state)) readOnlyReason = "This request is outside draft discovery. You can inspect its saved history.";
     else if (!ownsDraft) readOnlyReason = "You’re viewing the owner’s saved discovery history.";
     else if (!canEdit) readOnlyReason = "Check your owner eligibility before continuing this draft.";
+    const request = submission.state === "CLARIFICATION_REQUIRED" ? await db.auditEvent.findFirst({
+      where: { entityType: "ProblemSubmission", entityId: submission.id, action: "INTAKE_CLARIFICATION_REQUESTED" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, rationale: true },
+    }) : null;
+    const sources = await readDiscoveryHistory(db, submission.id);
     return {
+      clarification: request ? { requestId: request.id, feedback: request.rationale ?? "Your reviewer needs more information.",
+        response: sources.find(source => source.questionKey === `clarification:${request.id}` && !source.supersededById)?.content ?? null } : null,
       id: submission.id, title: submission.title, state: submission.state,
       mode: submission.draftState?.preferredMode ?? "CHAT",
       step: Math.min(5, Math.max(1, submission.draftState?.currentWizardStep ?? 1)),
       revision: submission.version,
       savedAt: (submission.draftState?.lastSavedAt ?? submission.updatedAt).toISOString(),
       canEdit, canSubmit: canEdit && submission.organization?.eligibilityStatus === "VERIFIED",
-      readOnlyReason, sources: await readDiscoveryHistory(db, submission.id),
+      readOnlyReason, sources,
     };
   }
 
@@ -123,17 +143,18 @@ export function createInterviewService(database: PrismaClient, resolveUser: () =
         }
         if (!writable(submission)) throw new InterviewError("This draft can’t be edited. Check the request status and your owner eligibility.");
         if (submission.version !== change.revision) throw new InterviewError("This draft changed in another session. Keep a copy of any unsaved text, then reload the latest draft.");
+        if ((change.clarification || change.responseForm) && submission.state !== "CLARIFICATION_REQUIRED") throw new InterviewError("This request is no longer awaiting clarification. Reload the latest request.");
         const sources = await readDiscoveryHistory(tx, id);
         const answers = currentAnswers(sources);
         const draft = submission.draftState;
-        if (change.submit && change.answer) throw new InterviewError("Save your changes before submitting for review.");
+        if (change.submit && change.answer && submission.state !== "CLARIFICATION_REQUIRED") throw new InterviewError("Save your changes before submitting for review.");
         if (change.answer) {
           const answer = change.answer;
           const previous = answers.get(answer.key);
           if ((previous?.id ?? null) !== answer.replaces) throw new InterviewError("This answer changed. Reload the latest draft before correcting it.");
           if (previous?.content !== answer.content) {
             const question = questions.find(item => item.key === answer.key)!;
-            const inputMode = draft?.preferredMode ?? "CHAT";
+            const inputMode = change.responseForm || change.clarification ? "WIZARD" : draft?.preferredMode ?? "CHAT";
             const prompt = { submissionId: id, inputMode, questionKey: question.key, questionText: question.text, questionVersion };
             let sequenceNumber = sources.at(-1)?.sequenceNumber ?? 0;
             if (inputMode === "CHAT") {
@@ -158,10 +179,43 @@ export function createInterviewService(database: PrismaClient, resolveUser: () =
             } });
           }
         }
+        if (change.clarification) {
+          const request = await tx.auditEvent.findFirst({
+            where: { entityType: "ProblemSubmission", entityId: id, action: "INTAKE_CLARIFICATION_REQUESTED" },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, rationale: true },
+          });
+          if (!request) throw new InterviewError("Reviewer feedback is unavailable. Reload before responding.");
+          const questionKey = `clarification:${request.id}`;
+          const current = await readDiscoveryHistory(tx, id);
+          const previous = current.find(source => source.questionKey === questionKey && !source.supersededById);
+          if (previous?.content !== change.clarification) {
+            const response = await tx.discoverySourceRecord.create({ data: {
+              submissionId: id, sequenceNumber: (current.at(-1)?.sequenceNumber ?? 0) + 1,
+              inputMode: "WIZARD", authorRole: "STAKEHOLDER", authorUserId: user.id,
+              questionKey, questionVersion: "review-clarification-v1", questionText: request.rationale,
+              content: change.clarification,
+            }, select: { id: true } });
+            if (previous) await tx.discoverySourceRecord.update({ where: { id: previous.id }, data: { supersededById: response.id } });
+            await tx.auditEvent.create({ data: { actorId: user.id, entityType: "ProblemSubmission", entityId: id,
+              action: "DISCOVERY_CLARIFICATION_RESPONDED", metadata: { requestId: request.id, sourceId: response.id } } });
+          }
+        }
         if (change.submit) {
+          if (submission.state === "CLARIFICATION_REQUIRED") {
+            const request = await tx.auditEvent.findFirst({ where: { entityType: "ProblemSubmission", entityId: id, action: "INTAKE_CLARIFICATION_REQUESTED" },
+              orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { createdAt: true } });
+            const response = request && await tx.discoverySourceRecord.findFirst({ where: {
+              submissionId: id, authorRole: "STAKEHOLDER", authorUserId: user.id, isRedacted: false, supersededById: null, createdAt: { gte: request.createdAt },
+            }, select: { id: true } });
+            if (!response) throw new InterviewError("Save a clarification response or update an answer before resubmitting.");
+          }
           if (submission.organization?.eligibilityStatus !== "VERIFIED") throw new InterviewError("Owner eligibility must be verified before you submit for review.");
-          if (!questions.every(({ key }) => isResolved(answers.get(key)))) throw new InterviewError("Resolve the unanswered sections before submitting for review.");
+          const readyAnswers = currentAnswers(await readDiscoveryHistory(tx, id));
+          if (!questions.every(({ key }) => isResolved(readyAnswers.get(key)))) throw new InterviewError("Resolve the unanswered sections before submitting for review.");
           await tx.auditEvent.create({ data: { actorId: user.id, entityType: "ProblemSubmission", entityId: id, action: "DISCOVERY_SUBMITTED" } });
+          if (submission.state === "CLARIFICATION_REQUIRED") await tx.auditEvent.create({ data: {
+            actorId: user.id, entityType: "ProblemSubmission", entityId: id, action: "DISCOVERY_CLARIFICATION_SUBMITTED",
+          } });
         }
         const savedAt = new Date();
         const fields = { preferredMode: change.mode, currentWizardStep: change.step, lastSavedAt: savedAt,

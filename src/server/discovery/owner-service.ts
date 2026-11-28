@@ -4,6 +4,7 @@ import { canStartPrivateDraft, commercialExplanation, privacyNoticeVersion } fro
 import { AuthError } from "@/server/auth/errors";
 import { authUserSelect, type AuthUser } from "@/server/auth/user";
 import { eligibilitySchema, newRequestSchema, OwnerInputError, parseOwnerInput } from "./validation";
+import { ownerSubmissionScope } from "./owner-scope";
 import type { createDraftTokens } from "./draft-token";
 
 export const organizationSelect = {
@@ -69,12 +70,12 @@ export function createOwnerService(database: PrismaClient, resolveUser: () => Pr
     async list(page = 1) {
       const user = await actor();
       const currentPage = Number.isInteger(page) && page > 0 && page <= 10000 ? page : 1;
-      const rows = await database.problemSubmission.findMany({ where: { ownerId: user.id }, select: submissionSelect, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], skip: (currentPage - 1) * 20, take: 21 });
+      const rows = await database.problemSubmission.findMany({ where: ownerSubmissionScope(user.id), select: submissionSelect, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], skip: (currentPage - 1) * 20, take: 21 });
       return { submissions: rows.slice(0, 20), hasNext: rows.length > 20, page: currentPage };
     },
     async get(id: string) {
       const user = await actor();
-      const submission = await database.problemSubmission.findFirst({ where: { id, ownerId: user.id }, select: submissionSelect });
+      const submission = await database.problemSubmission.findFirst({ where: { id, ...ownerSubmissionScope(user.id) }, select: submissionSelect });
       if (!submission) throw new SubmissionUnavailableError();
       return submission;
     },

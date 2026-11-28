@@ -11,6 +11,7 @@ import { promptVersion, type DiscoveryProvider } from "@/server/ai/discovery-pro
 import { AuthError } from "@/server/auth/errors";
 import type { AuthUser } from "@/server/auth/user";
 import { lockDiscoveryOwner, readDiscoveryHistory } from "./interview";
+import { ownerSubmissionScope } from "./owner-scope";
 import { SubmissionUnavailableError } from "./owner-service";
 
 const version = z.number().int().positive();
@@ -44,7 +45,7 @@ export function createProfileService(database: PrismaClient, resolveUser: () => 
 
   async function load(db: Prisma.TransactionClient, id: string, ownerId: string) {
     const submission = await db.problemSubmission.findFirst({
-      where: { id, ownerId }, select: {
+      where: { id, ...ownerSubmissionScope(ownerId) }, select: {
         id: true, title: true, state: true, version: true, privacyNoticeAckAt: true, aiEscalationReason: true,
         organizationId: true,
         organization: { select: { category: true, noncommercialAttest: true, eligibilityStatus: true } },

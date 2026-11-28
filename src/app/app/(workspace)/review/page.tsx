@@ -16,11 +16,13 @@ function QueueAge({ since, asOf }: { since: Date; asOf: number }) {
   </p>;
 }
 
-export default async function ReviewQueue({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+export default async function ReviewQueue({ searchParams }: { searchParams: Promise<{ page?: string; request?: string }> }) {
   const user = await requireReviewPage("/app/review");
-  const result = await reviewService.queue(Number((await searchParams).page ?? 1));
+  const params = await searchParams;
+  const result = await reviewService.queue(Number(params.page ?? 1), params.request);
   return <div className="owner-view review-queue">
     <h1>Specification queue</h1>
+    {params.request && <Link className="secondary-button" href="/app/review">View full queue</Link>}
     <section className="workspace-panel" aria-labelledby="requests">
       <h2 id="requests">Incoming and active reviews</h2>
       {result.requests.length ? <ul className="review-entries">{result.requests.map(item => <li key={item.id}>

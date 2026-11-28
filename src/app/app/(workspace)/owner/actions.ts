@@ -29,6 +29,7 @@ async function submit(kind: "attest" | "createDraft", form: FormData): Promise<O
     return { status: "error", message: error instanceof AuthError ? "This action is unavailable. Sign in with an authorized problem owner account and try again." : "We couldn’t save your request. Please try again.", fieldErrors: {} };
   }
   revalidatePath("/app/submissions");
+  revalidatePath("/app", "layout");
   revalidatePath("/app/submissions/new");
   revalidatePath("/app/owner/eligibility");
   redirect(kind === "attest" ? `/app/owner/eligibility?record=${encodeURIComponent(id)}&saved=1` : `/app/submissions/${encodeURIComponent(id)}/interview`);

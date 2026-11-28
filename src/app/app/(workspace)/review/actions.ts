@@ -58,6 +58,7 @@ export async function reviewAction(kind: "claim" | "save" | "clarify" | "eligibi
       ? error.message : "The update could not be saved. Try again." };
   }
   revalidatePath("/app/review");
+  revalidatePath("/app", "layout");
   revalidatePath(path);
   if (kind === "eligibility") {
     revalidatePath(`/app/review/eligibility/${encodeURIComponent(id)}`);

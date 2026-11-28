@@ -21,6 +21,7 @@ export async function saveInterview(id: string, expectedUserId: string, input: u
     }
     const interview = await createInterviewService(prisma, async () => user).change(id, input);
     revalidatePath("/app/submissions");
+    revalidatePath("/app", "layout");
     return { ok: true as const, interview };
   } catch (error) {
     if (error instanceof InterviewError) return { ok: false as const, message: error.message };

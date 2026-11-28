@@ -54,6 +54,7 @@ export async function updateDiscovery(
       message = await profile.update(id, input);
     }
     revalidatePath("/app/submissions");
+    revalidatePath("/app", "layout");
     revalidatePath(`/app/submissions/${encodeURIComponent(id)}`);
     revalidatePath(`/app/submissions/${encodeURIComponent(id)}/profile`);
     return { status: "success", message };

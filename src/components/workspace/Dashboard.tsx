@@ -6,7 +6,8 @@ import { useWorkspace } from "./WorkspaceShell";
 import { roleNames, workspaceContent } from "@/lib/workspace";
 
 export function Dashboard() {
-  const { user, activeRole } = useWorkspace();
+  const { user, activeRole, alerts } = useWorkspace();
+  const nextAction = alerts?.items[0];
   const content = workspaceContent[activeRole];
   return (
     <div className="dashboard">
@@ -16,8 +17,9 @@ export function Dashboard() {
       <p className="authorized-access">Your access: {user.roles.map(role => roleNames[role]).sort().join(", ")}.</p>
       <section className="workspace-panel next-action" aria-labelledby="next-action-heading">
         <div className="panel-title"><ListChecks size={24} aria-hidden="true" /><h2 id="next-action-heading">Your next step</h2></div>
-        <p>{content.next}</p>
-        <Link className="primary-button" href={activeRole === "PROBLEM_OWNER" ? "/app/owner/eligibility" : "/app/account"}>{activeRole === "PROBLEM_OWNER" ? "Review owner eligibility" : "Review account settings"}</Link>
+        <p>{nextAction?.title ?? content.next}</p>
+        {nextAction && <p>{nextAction.preview}</p>}
+        <Link className="primary-button" href={nextAction?.href ?? (activeRole === "PROBLEM_OWNER" ? "/app/owner/eligibility" : "/app/account")}>{nextAction?.action ?? (activeRole === "PROBLEM_OWNER" ? "Review owner eligibility" : "Review account settings")}</Link>
       </section>
       <section className="dashboard-status" aria-labelledby="status-heading">
         <h2 id="status-heading">Workspace status</h2>

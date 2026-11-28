@@ -15,7 +15,8 @@ import { AnswerOverview, DiscoveryHistory } from "./DiscoverySources";
 type Destination = { mode: IntakeMode; step: number; exit?: string };
 
 export function InterviewWorkspace({ initial, accountId }: { initial: Interview; accountId: string }) {
-  const [draft, setDraft] = useState(initial);
+  const [saved, setSaved] = useState<{ base: Interview; draft: Interview } | null>(null);
+  const draft = saved?.base === initial ? saved.draft : initial;
   const [pending, setPending] = useState(false);
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<QuestionKey | null>(null);
@@ -90,7 +91,7 @@ export function InterviewWorkspace({ initial, accountId }: { initial: Interview;
         return;
       }
       focusAfterSave.current = !target.exit;
-      setDraft(result.interview);
+      setSaved({ base: initial, draft: result.interview });
       setDestination(null);
       setText("");
       setEditing(null);

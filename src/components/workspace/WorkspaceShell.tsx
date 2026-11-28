@@ -12,7 +12,10 @@ import { SignedInIndicator } from "@/components/SignedInIndicator";
 import { roleNames, workspaceContent, workspaceRoles } from "@/lib/workspace";
 import type { AuthUser } from "@/server/auth/user";
 
-const WorkspaceContext = createContext<{ user: AuthUser; activeRole: RoleType } | null>(null);
+import type { WorkspaceAlerts } from "@/lib/workspace-alerts";
+import { ActionableAlerts, AlertBadge, useLiveAlerts } from "./ActionableAlerts";
+
+const WorkspaceContext = createContext<{ user: AuthUser; activeRole: RoleType; alerts: WorkspaceAlerts | null; alertsFailed: boolean } | null>(null);
 export function useWorkspace() {
   const context = useContext(WorkspaceContext);
   if (!context) throw new Error("Workspace context is required.");
@@ -35,8 +38,9 @@ function WorkspaceNavigation({ role }: { role: RoleType }) {
   );
 }
 
-export function WorkspaceShell({ user, initialRole, children }: { user: AuthUser; initialRole: RoleType; children: React.ReactNode }) {
+export function WorkspaceShell({ user, initialRole, initialAlerts, children }: { user: AuthUser; initialRole: RoleType; initialAlerts: WorkspaceAlerts | null; children: React.ReactNode }) {
   const [activeRole, setActiveRole] = useState(initialRole);
+  const { alerts, failed } = useLiveAlerts(initialAlerts, user.id, activeRole);
   const [selection, setSelection] = useState(initialRole);
   const [status, setStatus] = useState("");
   const confirmed = useRef(initialRole);
@@ -67,7 +71,7 @@ export function WorkspaceShell({ user, initialRole, children }: { user: AuthUser
     });
   }
   return (
-    <WorkspaceContext.Provider value={{ user, activeRole }}>
+    <WorkspaceContext.Provider value={{ user, activeRole, alerts, alertsFailed: failed }}>
       <div className="workspace-shell">
         <a className="skip-link" href="#main-content">Skip to content</a>
         <header className="workspace-header">
@@ -84,13 +88,13 @@ export function WorkspaceShell({ user, initialRole, children }: { user: AuthUser
             <p id="role-status" className="role-save-status" role="status">{status}</p>
           </div>
           <ThemeToggle />
-          <nav className="workspace-utilities" aria-label="Account utilities"><Link className="secondary-button" href="/app/account">Account settings</Link><form action={signOutAction}><button className="secondary-button" type="submit">Sign out</button></form></nav>
+          <nav className="workspace-utilities" aria-label="Account utilities"><AlertBadge count={alerts?.total} /><Link className="secondary-button" href="/app/account">Account settings</Link><form action={signOutAction}><button className="secondary-button" type="submit">Sign out</button></form></nav>
         </header>
         <div className="workspace-grid">
           <aside className="workspace-sidebar"><WorkspaceNavigation role={activeRole} /></aside>
           <div className="workspace-main-column">
             <details className="workspace-mobile-menu"><summary><Menu size={20} aria-hidden="true" />Workspace menu</summary><WorkspaceNavigation role={activeRole} /></details>
-            <main id="main-content" tabIndex={-1}>{children}</main>
+            <main id="main-content" tabIndex={-1}><ActionableAlerts alerts={alerts} failed={failed} />{children}</main>
             <footer className="workspace-footer"><CheckCircle2 size={18} aria-hidden="true" /><span>Signed in as {user.displayName}</span></footer>
           </div>
         </div>

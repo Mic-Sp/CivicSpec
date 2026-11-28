@@ -35,6 +35,7 @@ export type Interview = {
   canSubmit: boolean;
   readOnlyReason: string | null;
   sources: DiscoverySource[];
+  clarification?: { requestId: string; feedback: string; response: string | null } | null;
 };
 export type InterviewChange = {
   requestId: string;
@@ -42,6 +43,8 @@ export type InterviewChange = {
   mode: IntakeMode;
   step: number;
   answer?: { key: QuestionKey; content: string; replaces: string | null };
+  clarification?: string;
+  responseForm?: true;
   submit?: true;
 };
 

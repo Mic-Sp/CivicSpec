@@ -1,7 +1,7 @@
 # Shared authenticated workspace
 
 `/app/layout.tsx` resolves authentication for every app route. The `(workspace)`
-route group adds the role-aware shell and sends accounts without assigned roles
+route group template reloads the role-aware shell on each navigation and sends accounts without assigned roles
 to `/app/onboarding`. Dashboard/account pages also resolve their own authenticated
 state on each request, since shared layouts can survive client navigation. Place
 future workspace pages in this protected route group and enforce authorization
@@ -72,3 +72,28 @@ seeded single/multi-role users, roleless routing, saved themes before body inser
 draft/focus/URL/session retention, failed-save recovery, desktop/mobile layouts,
 Light/Dark axe scans, and authenticated public entry. Browser fixtures restore the
 seed accounts' original preferences and clean up their own temporary records.
+
+## Actionable alerts
+
+`alerts.ts` derives non-dismissible tasks from current workflow state in a
+repeatable-read transaction. It rereads the account's roles and suspension state.
+Owners receive acknowledged clarification requests they own directly or through organization membership (title and a
+short preview of owner-facing reviewer feedback) and their membership-scoped
+NEEDS_INFO eligibility tasks. Internal eligibility notes are excluded. Staff
+receive generic request/attestation notices without titles, identities, source
+text, priority eligibility, or referral data. Reviewers receive unclaimed items
+or their own assignments; admins can open all authorized intake items. Self
+reviews and self-verification tasks are excluded.
+
+The uncached dynamic workspace template receives this explicit alert DTO at render time. The dashboard consumes the same live role-scoped data for its next action. GET
+`/api/workspace/alerts?account=<current-account-id>&role=<active-role>` reauthenticates, binds the
+expected account, validates the requested role against current grants, and returns private/no-store responses. The shell refreshes
+on route changes, tab return, and every 30 seconds while visible. Workflow
+writes also revalidate the workspace layout. Failed refreshes retain existing
+tasks and show a retry status; authorization failures clear them. Displayed
+lists are bounded to 20 items per category, with exact total counts and links
+to the authoritative owner/review lists. Three items are expanded initially;
+the rest use a keyboard-accessible disclosure. A filtered review queue link
+opens the exact unclaimed item, including items beyond the first queue page.
+
+Alerts include only the selected workspace role, including for multi-role accounts. Responses carry the effective role so delayed requests cannot replace the current role’s tasks. Active specification reviews remain actionable without requiring an AI escalation flag. The dynamic template prevents a preserved layout from retaining an old sign-in or navigation snapshot.

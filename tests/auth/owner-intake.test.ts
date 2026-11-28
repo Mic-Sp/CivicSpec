@@ -76,8 +76,8 @@ test("owner reads scope every resource in the query and omit private/internal re
   const f = fixture();
   await f.service.eligibility(); await f.service.list(2); await f.service.get("saved");
   assert.deepEqual(f.queries[0].where, { members: { some: { userId: "owner-a" } } });
-  assert.deepEqual(f.queries[1].where, { ownerId: "owner-a" }); assert.equal(f.queries[1].skip, 20);
-  assert.deepEqual(f.queries[2].where, { id: "saved", ownerId: "owner-a" });
+  assert.deepEqual(f.queries[1].where, { OR: [{ ownerId: "owner-a" }, { organization: { members: { some: { userId: "owner-a" } } } }] }); assert.equal(f.queries[1].skip, 20);
+  assert.deepEqual(f.queries[2].where, { id: "saved", OR: [{ ownerId: "owner-a" }, { organization: { members: { some: { userId: "owner-a" } } } }] });
   assert.ok(!/priorityEligibility|partnerReferral|sourceRecords|reviewNotes|verifiedById|repository|organizations/.test(JSON.stringify(f.queries)));
   await assert.rejects(f.service.get("foreign"), SubmissionUnavailableError);
   await assert.rejects(f.service.get("missing"), SubmissionUnavailableError);

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Prisma, PrismaClient, RoleType } from "@prisma/client";
 import { hasIntakeReviewRole } from "@/lib/intake-review";
+import { ownerSubmissionScope } from "@/server/discovery/owner-scope";
 import { activeProfile } from "@/lib/project-profile";
 import { AuthError } from "@/server/auth/errors";
 import type { AuthUser } from "@/server/auth/user";
@@ -78,7 +79,7 @@ export function createReviewService(db: PrismaClient, resolveUser: () => Promise
     const assignment: Prisma.ProblemSubmissionWhereInput = user.roles.includes("ADMIN") ? {}
       : claim ? { OR: [{ intakeReviewerId: null }, { intakeReviewerId: user.id }] } : { intakeReviewerId: user.id };
     const submission = await tx.problemSubmission.findFirst({
-      where: { id, ownerId: { not: user.id }, AND: [queueWork, assignment] },
+      where: { id, NOT: ownerSubmissionScope(user.id), AND: [queueWork, assignment] },
       select: submissionFields,
     });
     if (!submission) throw new ReviewUnavailable();
@@ -101,14 +102,14 @@ export function createReviewService(db: PrismaClient, resolveUser: () => Promise
   }
 
   return {
-    async queue(page = 1) {
+    async queue(page = 1, requestId?: string) {
       const user = await actor();
       const currentPage = Number.isInteger(page) && page > 0 && page <= 1000 ? page : 1;
       const limit = 20;
       const skip = (currentPage - 1) * limit;
       const [rows, verifications] = await Promise.all([
         db.problemSubmission.findMany({
-          where: { ownerId: { not: user.id }, AND: [queueWork] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip, take: limit + 1,
+          where: { ...(requestId ? { id: requestId } : {}), NOT: ownerSubmissionScope(user.id), AND: [queueWork] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip, take: limit + 1,
           select: { id: true, title: true, state: true, intakeReviewerId: true, aiEscalationReason: true, createdAt: true,
             profileRevs: { orderBy: { revisionNumber: "desc" }, take: 1, select: { structuredData: true } } },
         }),

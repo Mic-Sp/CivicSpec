@@ -3,7 +3,7 @@
 The owner service protects eligibility records, submission lists, and individual
 submission projections using the current authenticated PROBLEM_OWNER role.
 Administrator status alone grants no owner access. Every resource query includes
-the actor's owner ID or organization membership. Foreign and missing submission
+the shared direct-owner-or-organization-membership scope. Foreign and missing submission
 IDs produce the same unavailable response. Pages also check the role before
 reading data; the shared shell never receives organization or submission records.
 
@@ -132,3 +132,28 @@ and overview share one server-side gate for submission. Owners can request
 review once the four discovery answers are captured and noncommercial
 eligibility is verified. The transition creates an audit receipt and leaves
 discovery read-only. Model recommendations do not approve or publish projects.
+
+## Reviewer clarification handoff
+
+While CLARIFICATION_REQUIRED, the overview, interview, and profile display the
+latest owner-facing reviewer request and a direct response form. Owners can
+save a response, correct a discovery answer, or combine either with resubmission.
+Saving alone leaves the blocker active. Resubmission requires recorded consent,
+verified noncommercial eligibility, four resolved answers, and a saved owner
+response or correction since the latest clarification request. The same checks
+apply to the existing overview/interview submit controls.
+
+Direct responses append verbatim stakeholder records with author, mode, sequence,
+timestamp, the exact reviewer question, and `review-clarification-v1` provenance.
+Their question key links to the requesting audit event. Direct response forms
+record WIZARD input mode, including corrections, while preserving the preferred
+chat/wizard interview mode; they never synthesize assistant chat turns. Editing a saved response
+appends another record and sets only the previous record's supersession pointer.
+Answer corrections retain the existing question catalog and profile revision
+behavior. All writes, audit receipts, lineage pointers, draft progress, and
+optional SUBMITTED transition share the existing locked, version-checked,
+retry-safe transaction. A `DISCOVERY_CLARIFICATION_SUBMITTED` receipt distinguishes
+the returned review task. Existing specification revisions are unchanged, and no
+child projects, anonymization, or publication work is performed.
+
+Owner submission lists, alerts, overview/profile/interview reads, and discovery writes use `ownerSubmissionScope`. Organization membership permits an authorized PROBLEM_OWNER to respond on behalf of that organization. Writes lock and recheck membership; membership loss removes owner access. Reviewer queues and writes exclude these organization-owned requests from self review.

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { OwnerClarification } from "@/components/discovery/OwnerClarification";
 import { DiscoveryHistory } from "@/components/discovery/DiscoverySources";
 import { DiscoveryUpdate } from "@/components/discovery/DiscoveryUpdate";
 import { OwnerStatusBadge } from "@/components/owner/OwnerStatusBadge";
@@ -30,6 +31,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
   const advisory = view.profile.advisory;
   return <div className="owner-view profile-view">
     <h1>Living project profile</h1>
+    {view.state === "CLARIFICATION_REQUIRED" && <OwnerClarification id={id} accountId={view.accountId} />}
     <p>{view.title} · Revision {view.profileRevision || "not yet saved"}</p>
     <p>Interpretations are linked to the exact answers they came from. Review them before confirming or correcting anything.</p>
     <div className="owner-actions">
