@@ -19,6 +19,7 @@ const queueWork: Prisma.ProblemSubmissionWhereInput = {
   privacyNoticeAckAt: { not: null },
   OR: [
     { state: { in: ["SUBMITTED", "TRIAGE_IN_PROGRESS", "SPECIFICATION_DRAFTED", "SPECIFICATION_REVIEW", "CLARIFICATION_REQUIRED"] } },
+    { state: "APPROVED", projects: { some: { state: { in: ["DRAFT", "SPECIFICATION_REVIEW", "STAKEHOLDER_CONFIRMATION", "APPROVED"] } } } },
     { state: "DRAFT", aiEscalationReason: { not: null } },
   ],
 };
@@ -79,7 +80,7 @@ export function createReviewService(db: PrismaClient, resolveUser: () => Promise
     const assignment: Prisma.ProblemSubmissionWhereInput = user.roles.includes("ADMIN") ? {}
       : claim ? { OR: [{ intakeReviewerId: null }, { intakeReviewerId: user.id }] } : { intakeReviewerId: user.id };
     const submission = await tx.problemSubmission.findFirst({
-      where: { id, NOT: ownerSubmissionScope(user.id), AND: [queueWork, assignment] },
+      where: { id, NOT: ownerSubmissionScope(user.id), AND: [{ OR: [queueWork, { state: "APPROVED", privacyNoticeAckAt: { not: null } }] }, assignment] },
       select: submissionFields,
     });
     if (!submission) throw new ReviewUnavailable();
@@ -184,6 +185,7 @@ export function createReviewService(db: PrismaClient, resolveUser: () => Promise
       const user = await actor();
       return db.$transaction(async tx => {
         const submission = await load(tx, user, id);
+        const hasChildren = !!await tx.project.findFirst({ where: { submissionId: id }, select: { id: true } });
         const [sources, latest, spec, templates, clarification] = await Promise.all([
           readDiscoveryHistory(tx, id),
           tx.projectProfile.findFirst({ where: { submissionId: id }, orderBy: { revisionNumber: "desc" }, select: { structuredData: true } }),
@@ -197,14 +199,14 @@ export function createReviewService(db: PrismaClient, resolveUser: () => Promise
             orderBy: { createdAt: "desc" }, select: { rationale: true },
           }),
         ]);
-        return { id, title: submission.title, state: submission.state, version: submission.version,
+        return { id, hasChildren, title: submission.title, state: submission.state, version: submission.version,
           eligibility: submission.organization?.eligibilityStatus,
           flag: reviewFlag(submission.aiEscalationReason),
           profile: activeProfile(latest?.structuredData, sources), sources, spec, templates,
           clarification: clarification?.rationale,
-          canSave: !["DRAFT", "CLARIFICATION_REQUIRED"].includes(submission.state) && submission.organization?.eligibilityStatus === "VERIFIED"
+          canSave: !hasChildren && !["DRAFT", "CLARIFICATION_REQUIRED"].includes(submission.state) && submission.organization?.eligibilityStatus === "VERIFIED"
             && mayVerifyEligibility(submission.organization.category, submission.organization.noncommercialAttest),
-          canClarify: submission.state !== "CLARIFICATION_REQUIRED",
+          canClarify: !hasChildren && submission.state !== "CLARIFICATION_REQUIRED",
         };
       }, { isolationLevel: "RepeatableRead", timeout: 15000 });
     },
@@ -216,6 +218,7 @@ export function createReviewService(db: PrismaClient, resolveUser: () => Promise
       const { version, requirements, ...draft } = parsed.data;
       return db.$transaction(async tx => {
         const item = await writeItem(tx, user, id);
+        if (await tx.project.findFirst({ where: { submissionId: id }, select: { id: true } })) throw new ReviewError("Manage each child specification after decomposition. Parent changes cannot silently alter child scope.");
         if (item.version !== version) throw new ReviewError("This request has a newer revision. Reload before saving.");
         if (["DRAFT", "CLARIFICATION_REQUIRED"].includes(item.state) || !item.organizationId) throw new ReviewError("The owner must submit the request before you can save a specification.");
         await tx.$queryRaw`SELECT "id" FROM "Organization" WHERE "id" = ${item.organizationId} FOR UPDATE`;
@@ -262,6 +265,7 @@ export function createReviewService(db: PrismaClient, resolveUser: () => Promise
       const { version, feedback } = parsed.data;
       await db.$transaction(async tx => {
         const item = await writeItem(tx, user, id);
+        if (await tx.project.findFirst({ where: { submissionId: id }, select: { id: true } })) throw new ReviewError("Manage each child specification after decomposition. Parent changes cannot silently alter child scope.");
         if (item.version !== version) throw new ReviewError("This request has a newer revision. Reload before requesting clarification.");
         if (item.state === "CLARIFICATION_REQUIRED") throw new ReviewError("This request is already waiting for clarification.");
         await tx.problemSubmission.update({ where: { id }, data: {

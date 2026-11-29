@@ -140,6 +140,7 @@ test("registration requires terms, rejects a tampered ADMIN grant, and completes
   expect((await prisma.userRole.findMany({ where: { userId: user.id } })).map(role => role.role)).toEqual(["DEVELOPER"]);
   expect(await prisma.auditEvent.count({ where: { entityId: user.id, action: "PARTICIPATION_TERMS_ACCEPTED" } })).toBe(1);
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL("/");
   // A second registration cannot overwrite or authenticate the existing account.
   await page.goto("/auth?mode=register");
   await page.getByLabel("Name to use on CivicSpec").fill("Another Synthetic Name");

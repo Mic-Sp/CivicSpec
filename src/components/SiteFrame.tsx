@@ -17,6 +17,7 @@ export function SiteFrame({ children, signedInDisplayName, workspaceHref }: { ch
           {signedInDisplayName !== undefined && <SignedInIndicator displayName={signedInDisplayName} />}
         </div>
         <div className="header-actions">
+          <nav aria-label="Public navigation"><Link className="secondary-button" href="/projects" prefetch={false}>Browse projects</Link></nav>
           <ThemeToggle />
           {workspaceHref && <Link className="primary-button" href={workspaceHref}>Open workspace</Link>}
           {signedInDisplayName !== undefined ? (

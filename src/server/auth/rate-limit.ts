@@ -15,6 +15,7 @@ const limits = {
   "discovery-account": 120,
   "discovery-analysis": 10,
   "intake-review": 60,
+  "project-publication": 60,
 } as const;
 export type AuthLimitScope = keyof typeof limits;
 

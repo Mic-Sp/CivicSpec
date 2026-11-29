@@ -14,7 +14,7 @@ export function ReviewFeedback({ state }: { state: ReviewState }) {
 
 export function ReviewForm({ action, children, label }: { action: FormAction; children?: React.ReactNode; label: string }) {
   const [state, dispatch, pending] = useActionState(action, emptyState);
-  return <form action={dispatch} className="review-form" aria-busy={pending}>
+  return <form action={dispatch} className="review-form" aria-busy={pending} onReset={event => event.preventDefault()}>
     {children}
     <button className="secondary-button" disabled={pending} type="submit">{pending ? "Working…" : label}</button>
     <ReviewFeedback state={state} />

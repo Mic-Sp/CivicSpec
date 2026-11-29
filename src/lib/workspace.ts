@@ -12,7 +12,7 @@ export const workspaceContent: Record<RoleType, { title: string; introduction: s
   PROBLEM_OWNER: {
     title: "Problem owner dashboard", introduction: "A place to turn community needs into bounded, human-reviewed projects.",
     next: "Check your noncommercial eligibility, then start a private request in chat or the guided form.",
-    sections: [{ name: "Owner eligibility", description: "Submit or review your noncommercial-purpose attestation.", href: "/app/owner/eligibility" }, { name: "My submissions", description: "Resume drafts and inspect requests and child micro-projects.", href: "/app/submissions" }, { name: "New request", description: "Review the privacy notice and choose a starting discovery mode.", href: "/app/submissions/new" }, { name: "My projects", description: "Follow reviewed projects and provide stakeholder feedback." }],
+    sections: [{ name: "Owner eligibility", description: "Submit or review your noncommercial-purpose attestation.", href: "/app/owner/eligibility" }, { name: "My submissions", description: "Resume drafts and inspect requests and child micro-projects.", href: "/app/submissions" }, { name: "New request", description: "Review the privacy notice and choose a starting discovery mode.", href: "/app/submissions/new" }, { name: "My projects", description: "Confirm child scope and follow independent project progress.", href: "/app/owner/projects" }],
   },
   DEVELOPER: {
     title: "Builder dashboard", introduction: "A place to contribute your skills and build meaningful experience.",

@@ -4,6 +4,10 @@ import { AlertCircle } from "lucide-react";
 import { DiscoveryHistory } from "@/components/discovery/DiscoverySources";
 import { OwnerStatusBadge } from "@/components/owner/OwnerStatusBadge";
 import { ReviewForm } from "@/components/review/ReviewForm";
+import { PublicationWorkbench } from "@/components/review/PublicationWorkbench";
+import { publicationService } from "@/server/publication/request";
+import { PublicationUnavailable } from "@/server/publication/service";
+import { notFound } from "next/navigation";
 import { SpecificationEditor } from "@/components/review/SpecificationEditor";
 import { modeNames } from "@/lib/discovery";
 import type { ReviewDraftInput } from "@/lib/intake-review";
@@ -18,6 +22,7 @@ export default async function ReviewWorkbench({ params }: { params: Promise<{ su
   const path = `/app/review/${encodeURIComponent(submissionId)}`;
   const user = await requireReviewPage(path);
   const data = await reviewService.read(submissionId).catch(unavailableReviewPage);
+  const publication = await publicationService.read(submissionId).catch((error: unknown) => { if (error instanceof PublicationUnavailable) notFound(); throw error; });
   const spec = data.spec;
   const initial: ReviewDraftInput = {
     version: data.version, title: spec?.title ?? data.title.slice(0, 160),
@@ -71,7 +76,7 @@ export default async function ReviewWorkbench({ params }: { params: Promise<{ su
         <section className="workspace-panel" aria-labelledby="specification-editor">
           <h2 id="specification-editor" tabIndex={-1}>Specification authoring</h2>
           <p>{spec ? `Latest saved draft · Version ${spec.versionNumber}` : "No specification draft saved yet."}</p>
-          {!data.canSave && <p className="owner-notice">The owner must submit the request with verified noncommercial eligibility before a specification draft can be saved.</p>}
+          {!data.canSave && <p className="owner-notice">{data.hasChildren ? "Parent discovery is frozen after decomposition. Manage each child specification below." : "The owner must submit the request with verified noncommercial eligibility before a specification draft can be saved."}</p>}
           <SpecificationEditor initial={initial} disabled={!data.canSave}
             action={reviewAction.bind(null, "save", submissionId, user.id)}
             templates={data.templates}
@@ -89,9 +94,10 @@ export default async function ReviewWorkbench({ params }: { params: Promise<{ su
               <textarea id="clarification-feedback" name="feedback" rows={4} required maxLength={1500} aria-describedby="clarify-help" />
               <p className="field-help" id="clarify-help">Describe what needs to be clarified. The owner will see this feedback and can update the request.</p>
             </div>
-          </ReviewForm> : <p>Waiting for the owner to update and resubmit the request.</p>}
+          </ReviewForm> : <p>{data.hasChildren ? "Parent discovery is frozen after decomposition." : "Waiting for the owner to update and resubmit the request."}</p>}
         </section>
       </div>
     </div>
+    <PublicationWorkbench data={publication} actorId={user.id} />
   </div>;
 }

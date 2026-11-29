@@ -29,7 +29,15 @@ export function createAlertService(db: PrismaClient, resolveUser: () => Promise<
             tx.organization.findMany({ where: organizations, orderBy: [{ updatedAt: "asc" }, { id: "asc" }], take: 20, select: { id: true } }),
             tx.problemSubmission.count({ where: requests }), tx.organization.count({ where: organizations }),
           ]);
-          total += requestCount + orgCount;
+          const confirmations: Prisma.ProjectWhereInput = { state: "STAKEHOLDER_CONFIRMATION", submission: { ...ownerSubmissionScope(user.id), privacyNoticeAckAt: { not: null } } };
+          const [confirmRows, confirmCount] = await Promise.all([
+            tx.project.findMany({ where: confirmations, take: 20, orderBy: [{ updatedAt: "asc" }, { id: "asc" }], select: { id: true, opaqueSlug: true,
+              specifications: { orderBy: { versionNumber: "desc" }, take: 1, select: { title: true } } } }),
+            tx.project.count({ where: confirmations }),
+          ]);
+          for (const row of confirmRows) items.push({ id: `confirm:${row.id}`, role: "PROBLEM_OWNER", title: `Confirm child specification: ${row.specifications[0]?.title ?? row.opaqueSlug}`,
+            preview: "Review this exact child scope, deliverables, and participation terms before publication.", href: `/app/projects/${encodeURIComponent(row.id)}/confirm`, action: "Confirm child specification" });
+          total += requestCount + orgCount + confirmCount;
           const feedback = await tx.auditEvent.findMany({ where: {
             entityType: "ProblemSubmission", entityId: { in: rows.map(row => row.id) }, action: "INTAKE_CLARIFICATION_REQUESTED",
           }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], distinct: ["entityId"], select: { entityId: true, rationale: true } });

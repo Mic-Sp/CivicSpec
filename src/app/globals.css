@@ -1,6 +1,34 @@
 @import "tailwindcss";
 @import "../styles/tokens.css";
 
+/* Anonymous public discovery: layout and colors use the shared theme contract. */
+.catalog-page, .public-project { padding-block: var(--space-8); overflow-wrap: anywhere; min-width: 0; }
+.catalog-intro { max-width: var(--measure-max); margin-bottom: var(--space-8); }
+.catalog-intro h1 { font-size: var(--text-h1-size); line-height: var(--text-h1-line); font-weight: 700; margin-block: var(--space-3) var(--space-4); }
+.catalog-intro p + p { margin-top: var(--space-4); }
+.catalog-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); padding: var(--space-6); background: var(--color-surface); border: 1px solid var(--color-border-decorative); border-radius: var(--radius-panel); }
+.catalog-filters select { width: 100%; min-width: 0; min-height: var(--control-min-height); padding: var(--space-2) var(--space-3); background: var(--color-surface); color: var(--color-text-primary); border: 1px solid var(--color-border-control); border-radius: var(--radius-control); font: inherit; }
+.catalog-filter-actions, .catalog-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); grid-column: 1 / -1; }
+.catalog-results, .catalog-featured { margin-top: var(--space-8); }
+.catalog-results > h2, .catalog-featured > h2, .public-project h2 { font-size: var(--text-h2-size); line-height: var(--text-h2-line); font-weight: 650; margin-bottom: var(--space-4); }
+.catalog-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-6); margin-block: var(--space-6); }
+.catalog-card { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding: var(--space-6); background: var(--color-surface); border: 1px solid var(--color-border-decorative); border-radius: var(--radius-panel); overflow-wrap: anywhere; }
+.catalog-card h2 { margin: 0; font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: 650; }
+.catalog-card h2 a { display: flex; align-items: center; min-height: var(--control-min-height); color: var(--color-accent-text); text-decoration: underline; text-underline-offset: var(--space-1); }
+.catalog-card > .secondary-button { margin-top: auto; align-self: flex-start; gap: var(--space-2); }
+.catalog-card-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--text-meta-size); }
+.catalog-stack { display: flex; align-items: flex-start; gap: var(--space-2); }
+.catalog-stack svg { flex-shrink: 0; margin-top: var(--space-1); }
+.catalog-notice { margin-top: var(--space-4); padding: var(--space-4); color: var(--color-warning-text); background: var(--color-warning-surface); border: 1px solid var(--color-warning-border); border-radius: var(--radius-control); }
+.public-project-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-4); padding: var(--space-6); background: var(--color-surface-subtle); border-radius: var(--radius-panel); }
+.public-project-facts dt { color: var(--color-text-secondary); }
+.public-project-facts dd { margin: var(--space-2) 0 0; font-weight: 600; }
+.public-project-sections { display: grid; gap: var(--space-8); margin-block: var(--space-8); max-width: var(--measure-max); }
+.catalog-skills { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); list-style: none; padding: 0; }
+.catalog-skills li { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-subtle); }
+.catalog-callout { padding: var(--space-6); border-radius: var(--radius-panel); background: var(--color-accent-surface); color: var(--color-accent-text); }
+@media (max-width: 40rem) { .catalog-filters { grid-template-columns: minmax(0, 1fr); padding: var(--space-4); } .catalog-card { padding: var(--space-4); } }
+
 @theme inline {
   --color-background: var(--color-canvas);
   --color-foreground: var(--color-text-primary);
@@ -368,3 +396,12 @@ h1 {
 
 .workspace-alerts[data-pending="true"] { border-inline-start: 4px solid var(--color-warning-border); }
 .workspace-alert-badge { background: var(--color-warning-surface); color: var(--color-warning-text); border-color: var(--color-warning-border); font-weight: 700; }
+
+.publication-workbench { margin-block: var(--space-8); overflow-wrap: anywhere; }
+.publication-workbench > .workspace-panel { margin-block: var(--space-6); }
+.publication-workbench summary { min-height: var(--control-min-height); cursor: pointer; padding-block: var(--space-3); font-weight: 600; }
+.publication-workbench fieldset { min-width: 0; padding: var(--space-4); margin-block: var(--space-4); border: 1px solid var(--color-border-control); border-radius: var(--radius-control); }
+.publication-workbench legend { max-width: 100%; padding-inline: var(--space-2); }
+.publication-workbench input[type="number"] { width: 100%; min-height: var(--control-min-height); font: inherit; color: var(--color-text-primary); background: var(--color-surface); border: 1px solid var(--color-border-control); border-radius: var(--radius-control); padding: var(--space-3); }
+.publication-child > form, .publication-child > details { margin-block: var(--space-6); }
+.publication-child { scroll-margin-top: var(--space-6); }

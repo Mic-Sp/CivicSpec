@@ -8,7 +8,7 @@ export function SavedTime({ date }: { date: Date }) { return <time dateTime={dat
 export function ChildProjects({ submission }: { submission: Submission }) {
   if (!submission.projects.length) return <p>No child micro-projects yet. Human review can define these later.</p>;
   return <ul className="child-projects">{submission.projects.map(project => <li id={`project-${project.id}`} key={project.id}>
-    <h3><Link href={`/app/submissions/${encodeURIComponent(submission.id)}#project-${encodeURIComponent(project.id)}`}>{project.opaqueSlug}: {project.anonymousProfile?.publicTitle ?? "Micro-project"}</Link></h3><OwnerStatusBadge status={project.state} /><p>Last updated: <SavedTime date={project.updatedAt} /></p>
+    <h3><Link href={`/app/projects/${encodeURIComponent(project.id)}/confirm`}>{project.opaqueSlug}: {project.anonymousProfile?.publicTitle ?? "Micro-project"}</Link></h3><OwnerStatusBadge status={project.state} /><p>Last updated: <SavedTime date={project.updatedAt} /></p>
   </li>)}</ul>;
 }
 export function SubmissionSummary({ submission }: { submission: Submission }) {

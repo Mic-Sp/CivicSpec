@@ -388,7 +388,7 @@ model ProjectProfile {
 
 model Project {
   id                  String         @id @default(cuid())
-  opaqueSlug          String         @unique // Neutral public ID (e.g., "CS-024"), never contains owner name
+  opaqueSlug          String         @unique @default(dbgenerated("next_project_slug()")) // Neutral public ID (e.g., "CS-024"), never contains owner name
   submissionId        String
   state               ProjectState   @default(DRAFT)
   complexity          ComplexityTier @default(FOUNDATIONAL)
@@ -400,6 +400,10 @@ model Project {
   defectWindowDays    Int            @default(14)
   licenseSpdx         String         @default("MIT")
   maintenanceOwner    String?
+  templateId          String?
+  sourceSpecificationId String?
+  deploymentPlan      String?
+  handoffTerms        String?
   publishedAt         DateTime?
   completedAt         DateTime?
   version             Int            @default(1)
@@ -407,6 +411,8 @@ model Project {
   updatedAt           DateTime       @updatedAt
 
   submission       ProblemSubmission        @relation(fields: [submissionId], references: [id])
+  template         RepositoryTemplate?      @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  sourceSpecification Specification?        @relation("DecompositionSource", fields: [sourceSpecificationId], references: [id], onDelete: Restrict)
   specifications   Specification[]
   anonymousProfile AnonymousProjectProfile?
   routingPolicy    RoutingPolicy?
@@ -429,11 +435,21 @@ model AnonymousProjectProfile {
   sanitizedCriteria   String
   communityImpact     String
   dependenciesSummary String?
+  publicCategory      String @default("")
+  publicSkills        String[] @default([])
+  technicalStack      String @default("")
+  complexity          ComplexityTier @default(FOUNDATIONAL)
+  estimatedHoursMin   Int?
+  estimatedHoursMax   Int?
+  publishedAt         DateTime?
+  catalogAvailableAt  DateTime? // Server-only general-release boundary; never serialized in public DTOs.
   anonymizedById      String?
   anonymizedAt        DateTime?
   updatedAt           DateTime  @updatedAt
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([catalogAvailableAt])
 }
 
 model Specification {
@@ -460,6 +476,7 @@ model Specification {
   definitionOfDone     String
   plainLanguageSummary String
   ownerConfirmedAt     DateTime?
+  ownerConfirmedById   String?
   techApprovedById     String?
   techApprovedAt       DateTime?
   createdAt            DateTime  @default(now())
@@ -468,6 +485,7 @@ model Specification {
   submission   ProblemSubmission? @relation(fields: [submissionId], references: [id], onDelete: Cascade)
   template     RepositoryTemplate? @relation(fields: [templateId], references: [id], onDelete: Restrict)
   requirements Requirement[]
+  decomposedProjects Project[] @relation("DecompositionSource")
 
   @@unique([projectId, versionNumber])
   @@unique([submissionId, versionNumber])
@@ -485,6 +503,9 @@ model Requirement {
   statement       String
   status          ClaimStatus @default(PROPOSED)
   supersededById  String?
+  derivedFromId String?
+  derivedFrom Requirement? @relation("RequirementDerivation", fields: [derivedFromId], references: [id], onDelete: Restrict)
+  derivedRequirements Requirement[] @relation("RequirementDerivation")
   constraintOrigin RequirementConstraintOrigin?
   constraintRationale String?
 
@@ -515,6 +536,9 @@ model ReadinessChecklist {
   repoControlsVerified   Boolean   @default(false)
   signedOffById          String?
   signedOffAt            DateTime?
+  signedRevision         Int?
+  snapshotHash           String?
+  evidence               Json?
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 }
@@ -571,6 +595,7 @@ model RepositoryTemplate {
   isActive            Boolean  @default(true)
   createdAt           DateTime @default(now())
   specificationDrafts Specification[]
+  projects Project[]
 }
 
 model RepositoryReference {
@@ -585,6 +610,8 @@ model RepositoryReference {
   ciWorkflowVerified    Boolean        @default(false)
   branchRulesVerified   Boolean        @default(false) // True via Read-only fork in FREE_FORK_CI
   runbookVerified       Boolean        @default(false)
+  verifiedAt            DateTime?
+  verificationEvidence  Json?
   provisionedAt         DateTime       @default(now())
 
   project      Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)

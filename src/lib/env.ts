@@ -35,6 +35,8 @@ const serverEnvSchema = z.object({
     "FREE_FORK_CI",
     "PAID_NATIVE_RULESETS",
   ]).default("FREE_FORK_CI"),
+  GITHUB_REPOSITORY_READ_TOKEN: optionalText,
+  GITHUB_REVIEW_MAINTAINERS: optionalText,
   GITHUB_APP_ID: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.string().regex(/^\d+$/).optional(),
