@@ -312,6 +312,26 @@ h1 {
 .account-details dt { color: var(--color-text-secondary); }
 .account-details dd { overflow-wrap: anywhere; }
 
+.builder-view { display: grid; gap: var(--space-6); overflow-wrap: anywhere; }
+.builder-view > header h1 { margin-block: var(--space-3); }
+.builder-view .workspace-introduction { margin-bottom: 0; }
+.builder-summary { background: var(--color-surface-subtle); }
+.builder-checklist { list-style: none; padding: 0; margin-top: var(--space-4); }
+.builder-criteria { list-style: disc; padding-inline-start: var(--space-6); margin-block: var(--space-4) var(--space-6); }
+.builder-criteria li + li { margin-top: var(--space-2); }
+.builder-view code, .builder-form textarea { font-family: var(--font-mono); }
+.builder-form { display: grid; justify-items: start; gap: var(--space-3); max-width: var(--measure-max); }
+.builder-form .form-field { width: 100%; }
+.builder-form .field-help { margin: 0; }
+.builder-form textarea {
+  width: 100%; min-width: 0; min-height: var(--control-min-height); resize: vertical;
+  border: 1px solid var(--color-border-control); border-radius: var(--radius-control); padding: var(--space-3);
+  background: var(--color-surface); color: var(--color-text-primary);
+}
+.builder-feedback { display: flex; align-items: flex-start; gap: var(--space-2); }
+.builder-feedback svg { flex-shrink: 0; }
+.builder-result { margin-block: var(--space-4); }
+
 @media (max-width: 74.99rem) {
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }
   .workspace-sidebar { display: none; }

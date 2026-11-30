@@ -31,6 +31,7 @@ export default defineConfig({
     url: "http://127.0.0.1:3196/api/health",
     reuseExistingServer: false,
     env: { APP_URL: "http://127.0.0.1:3196", AUTH_SECRET: process.env.CIVICSPEC_BROWSER_AUTH_SECRET, AI_PROVIDER: "disabled",
+      CIVICSPEC_LOCAL_BUILDER_SANDBOX: "1",
       GITHUB_ORG: "synthetic-org", GITHUB_REPOSITORY_READ_TOKEN: "synthetic-test-only-read-token", GITHUB_REVIEW_MAINTAINERS: "synthetic-maintainer",
       CIVICSPEC_GITHUB_FIXTURE_FILE: process.env.CIVICSPEC_GITHUB_FIXTURE_FILE,
       NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(resolve("tests/browser/support/github-fixture.mjs")).href}`,

@@ -46,6 +46,7 @@ const serverEnvSchema = z.object({
   GITHUB_OAUTH_CLIENT_ID: optionalText,
   GITHUB_OAUTH_CLIENT_SECRET: optionalText,
   GITHUB_ORG: z.string().min(1).default("civicspec-org"),
+  CIVICSPEC_LOCAL_BUILDER_SANDBOX: z.enum(["0", "1"]).optional(),
   AI_PROVIDER: z.enum(["disabled", "openai", "anthropic", "google"]).default("disabled"),
   AI_MODEL: optionalText,
   AI_MAX_CONTEXT_TOKENS: z.coerce.number().int().positive().default(32000),

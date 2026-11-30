@@ -262,7 +262,9 @@ model SandboxCalibration {
   workflowValid  Boolean  @default(false) // Verifies baseline tests were not tampered with
   passed         Boolean  @default(false)
   failureReason  String?
-  evaluatedAt    DateTime @default(now())
+  evaluatedAt    DateTime? @default(now()) // Null while a local exercise is in progress
+  localExerciseVersion String? // Null for GitHub PR evidence
+  localSolutionDigest  String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -575,6 +577,7 @@ model ProjectAssignment {
   developer User    @relation(fields: [developerId], references: [id])
 
   @@index([projectId, status])
+  // The migration enforces one ACTIVE assignment per developer with a partial unique index.
 }
 
 // ============================================================================

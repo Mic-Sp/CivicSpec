@@ -5,10 +5,18 @@ import { CheckCircle2, Clock3, ListChecks } from "lucide-react";
 import { useWorkspace } from "./WorkspaceShell";
 import { roleNames, workspaceContent } from "@/lib/workspace";
 
+const workspaceNextLinks = {
+  PROBLEM_OWNER: { href: "/app/owner/eligibility", label: "Review owner eligibility" },
+  DEVELOPER: { href: "/app/builder", label: "Review builder readiness" },
+  REVIEWER: { href: "/app/account", label: "Review account settings" },
+  ADMIN: { href: "/app/account", label: "Review account settings" },
+} as const;
+
 export function Dashboard() {
   const { user, activeRole, alerts } = useWorkspace();
   const nextAction = alerts?.items[0];
   const content = workspaceContent[activeRole];
+  const nextLink = workspaceNextLinks[activeRole];
   return (
     <div className="dashboard">
       <p className="eyebrow">Hello, {user.displayName}.</p>
@@ -19,7 +27,7 @@ export function Dashboard() {
         <div className="panel-title"><ListChecks size={24} aria-hidden="true" /><h2 id="next-action-heading">Your next step</h2></div>
         <p>{nextAction?.title ?? content.next}</p>
         {nextAction && <p>{nextAction.preview}</p>}
-        <Link className="primary-button" href={nextAction?.href ?? (activeRole === "PROBLEM_OWNER" ? "/app/owner/eligibility" : "/app/account")}>{nextAction?.action ?? (activeRole === "PROBLEM_OWNER" ? "Review owner eligibility" : "Review account settings")}</Link>
+        <Link className="primary-button" href={nextAction?.href ?? nextLink.href}>{nextAction?.action ?? nextLink.label}</Link>
       </section>
       <section className="dashboard-status" aria-labelledby="status-heading">
         <h2 id="status-heading">Workspace status</h2>
