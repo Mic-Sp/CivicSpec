@@ -34,6 +34,7 @@ export type PullObservation = Pick<DeliveryPull, "headSha" | "state" | "draft">;
 
 type PullReader = {
   readPull(context: DeliveryContext, fork: DeliveryFork, number: number, observation: PullObservation | null): Promise<DeliveryPull>;
+  merge?: (context: DeliveryContext, fork: DeliveryFork, number: number, prId: string, expectedSha: string, acceptedAt: Date) => Promise<string>;
 };
 export type DeliveryAdapter = PullReader & ({
   kind: "mock";
@@ -65,6 +66,9 @@ export function createMockDeliveryAdapter(override?: (pull: DeliveryPull) => Del
         owner: context.identity.handle,
         name: `${context.repository.name}-fork`,
       };
+    },
+    async merge(context, _fork, _number, prId, expectedSha) {
+      return createHash("sha1").update(`${context.assignmentId}:${prId}:${expectedSha}:merged`).digest("hex");
     },
     async readPull(context, fork, number, observation) {
       const id = `synthetic:pr:${context.repository.id}:${number}`;

@@ -4,6 +4,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { activeAssignmentStatuses } from "@/lib/builder";
 import { AuthError } from "@/server/auth/errors";
 import type { AuthUser } from "@/server/auth/user";
+import { ownerSubmissionScope } from "@/server/discovery/owner-scope";
 import {
   DeliveryError, isHeadSha, pullChecks, type DeliveryAdapter, type DeliveryContext,
   type DeliveryFork, type DeliveryPull, type PullObservation,
@@ -89,6 +90,15 @@ const pendingChecks = {
   submittedHeadSha: null, submittedAt: null,
 } as const;
 
+async function acceptedMergePending(tx: Prisma.TransactionClient, row: Assignment, headSha: string) {
+  const prior = row.pullRequest;
+  if (row.project.state !== "STAKEHOLDER_ACCEPTANCE" || prior?.submittedHeadSha !== headSha || prior.verifiedHeadSha !== headSha) return false;
+  return !!await tx.acceptanceRecord.findFirst({ where: {
+    projectId: row.projectId, pullRequestId: prior.id, deliveredSha: headSha, specVersion: row.specificationVersion ?? -1,
+    decision: "ACCEPTED", isInvalidated: false,
+  }, select: { id: true } });
+}
+
 export function createDeliveryService(db: PrismaClient, resolveUser: () => Promise<AuthUser | null>, {
   adapterFor, now = () => new Date(),
 }: { adapterFor: (context: DeliveryContext) => DeliveryAdapter | null; now?: () => Date }) {
@@ -124,6 +134,7 @@ export function createDeliveryService(db: PrismaClient, resolveUser: () => Promi
     } : null;
     const pull = await adapter.readPull(context, fork, number, observation);
     assertPull(pull, context, fork, number, previous?.githubPrId);
+    if (previous && pull.state === "MERGED" && await acceptedMergePending(tx, row, pull.headSha)) return previous;
     const newer = pull.updatedAt && previous?.providerUpdatedAt && pull.updatedAt > previous.providerUpdatedAt;
     if (!newer && observation && observation.headSha !== pull.headSha && previous) {
       // An unconfirmed head can never retain previously passing checks.
@@ -151,24 +162,50 @@ export function createDeliveryService(db: PrismaClient, resolveUser: () => Promi
   }
 
   return {
+    // The workflow holds the same assignment row lock as delivery mutations and webhooks.
+    async reviewDelivery(tx: Prisma.TransactionClient, assignmentId: string) {
+      const row = await tx.projectAssignment.findFirst({ where: { ...activeAssignment(), id: assignmentId }, include: contextInclude });
+      const context = row && deliveryContext(row);
+      const adapter = context && adapterFor(context);
+      const fork = row && verifiedFork(row);
+      if (!row || !context || !adapter || !fork || !row.pullRequest) throw unavailable();
+      const pull = await savePull(tx, row, context, adapter, row.pullRequest.prNumber);
+      return {
+        pull,
+        synthetic: adapter.kind === "mock",
+        merge: (head: string, acceptedAt: Date) => {
+          if (!adapter.merge) throw unavailable();
+          return adapter.merge(context, fork, pull.prNumber, pull.githubPrId, head, acceptedAt);
+        },
+      };
+    },
+
     async pendingCleanup() {
       const user = await developer();
       return db.projectAssignment.findFirst({
-        where: { developerId: user.id, status: "WITHDRAWN", identityUnlocked: false,
+        where: { developerId: user.id, status: { in: ["WITHDRAWN", "COMPLETED"] }, identityUnlocked: false,
           accessGrant: { is: { status: { in: ["PENDING_REVOKE", "FAILED_RECONCILIATION"] } } } },
         orderBy: { withdrawnAt: "desc" }, select: { id: true },
       });
     },
 
-    async reconcileRelease(assignmentId: string) {
-      const user = await developer();
+    async reconcileRelease(assignmentId: string, onCompletion = false) {
+      const user = onCompletion ? await resolveUser() : await developer();
+      if (!user || (onCompletion && !user.roles.includes("PROBLEM_OWNER"))) throw new AuthError(403);
       return db.$transaction(async tx => {
         await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
-        await tx.$queryRaw`SELECT id FROM "ProjectAssignment" WHERE id = ${assignmentId} AND "developerId" = ${user.id} FOR UPDATE`;
-        const row = await tx.projectAssignment.findFirst({
-          where: { id: assignmentId, developerId: user.id, status: "WITHDRAWN", identityUnlocked: false,
-            developer: { isSuspended: false, roles: { some: { role: "DEVELOPER" } } } }, include: contextInclude,
-        });
+        const role = onCompletion ? "PROBLEM_OWNER" : "DEVELOPER";
+        if (!await tx.user.findFirst({ where: { id: user.id, isSuspended: false, roles: { some: { role } } }, select: { id: true } })) {
+          throw new AuthError(403);
+        }
+        const where: Prisma.ProjectAssignmentWhereInput = {
+          id: assignmentId, identityUnlocked: false,
+          ...(onCompletion ? { status: "COMPLETED", project: { state: "COMPLETED", submission: ownerSubmissionScope(user.id) } }
+            : { developerId: user.id, status: { in: ["WITHDRAWN", "COMPLETED"] } }),
+        };
+        if (!await tx.projectAssignment.findFirst({ where, select: { id: true } })) return false;
+        await tx.$queryRaw`SELECT id FROM "ProjectAssignment" WHERE id = ${assignmentId} FOR UPDATE`;
+        const row = await tx.projectAssignment.findFirst({ where, include: contextInclude });
         const grant = row?.accessGrant;
         if (!row || !grant) return false;
         if (grant.status === "REVOKED") return true;
@@ -194,7 +231,10 @@ export function createDeliveryService(db: PrismaClient, resolveUser: () => Promi
         const blockingGrant = await tx.repositoryAccessGrant.findFirst({
           where: { projectId: row.projectId, status: { in: ["PENDING_REVOKE", "FAILED_RECONCILIATION"] } }, select: { id: true },
         });
-        if (!blockingGrant) await tx.project.updateMany({
+        const acceptedDelivery = row.project.state === "STAKEHOLDER_ACCEPTANCE" && await tx.acceptanceRecord.findFirst({
+          where: { projectId: row.projectId, decision: "ACCEPTED", isInvalidated: false }, select: { id: true },
+        });
+        if (!blockingGrant && !acceptedDelivery) await tx.project.updateMany({
           where: { id: row.projectId, version: row.project.version, state: { in: [...deliveryStates] },
             assignments: { none: { status: { in: activeAssignmentStatuses } } } },
           data: { state: "PUBLISHED", version: { increment: 1 } },
@@ -219,9 +259,20 @@ export function createDeliveryService(db: PrismaClient, resolveUser: () => Promi
       const synthetic = adapter?.kind === "mock";
       const repo = context?.repository;
       const profile = row.project.anonymousProfile;
+      let changeFeedback: string | null = null;
+      if (pull && ["CHANGES_REQUESTED", "IN_PROGRESS"].includes(row.project.state)) {
+        const [review, owner] = await Promise.all([
+          db.review.findFirst({ where: { pullRequestId: pull.id, decision: "CHANGES_REQUESTED" },
+            orderBy: { createdAt: "desc" }, select: { rationale: true, createdAt: true } }),
+          db.acceptanceRecord.findFirst({ where: { pullRequestId: pull.id, decision: "REVISION_REQUESTED" },
+            orderBy: { acceptedAt: "desc" }, select: { notes: true, acceptedAt: true } }),
+        ]);
+        changeFeedback = owner && (!review || owner.acceptedAt >= review.createdAt) ? owner.notes : review?.rationale ?? null;
+      }
       return {
         id: row.id, slug: row.project.opaqueSlug, title: profile?.anonymizedAt ? profile.publicTitle : "Current assignment",
         specificationVersion: row.specificationVersion, setupAvailable: Boolean(adapter), synthetic,
+        changeFeedback,
         upstreamUrl: adapter?.kind === "github" && repo && row.accessGrant?.grantedAt ? githubUrl(repo) : null,
         fork: fork ? { url: synthetic ? null : githubUrl(fork) } : null,
         pull: pull ? {
@@ -344,6 +395,9 @@ export function createDeliveryService(db: PrismaClient, resolveUser: () => Promi
         }
         if (prior.providerUpdatedAt && prior.providerUpdatedAt > signal.updatedAt) return;
         const observed = signal.observation;
+        // The merge call can succeed before its database transaction commits.
+        // Preserve both gates until the documented GitHub App receipt is reconciled.
+        if (observed.state === "MERGED" && await acceptedMergePending(tx, row, observed.headSha)) return;
         if (prior.headSha === observed.headSha && prior.state === observed.state && prior.isDraft === observed.draft) {
           await tx.pullRequestReference.update({ where: { id: prior.id }, data: { providerUpdatedAt: signal.updatedAt } });
           return;

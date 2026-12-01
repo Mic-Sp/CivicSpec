@@ -6,6 +6,8 @@ Set `GITHUB_GOVERNANCE_MODE=FREE_FORK_CI` and `GITHUB_ORG` to the upstream organ
 
 Builders accept upstream Read access and create the private fork in their personal GitHub account. CivicSpec verifies the fork in the upstream fork network, binds it to the builder's verified GitHub account, and accepts PRs from that fork against upstream `main`. Invitations are reconciled separately from existing access. The builder's current claim and exact specification version remain the authority in CivicSpec.
 
+For completion the App also needs repository Contents (write). CivicSpec requests that permission on a separate, repository-scoped merge token after independent technical verification and owner acceptance have been recorded. Enable merge commits on the upstream repository. The merge request pins the accepted head SHA. A retry can reconcile a merge attributed to the configured App after acceptance.
+
 ## Check evidence
 
 `GITHUB_DELIVERY_CHECK_APP_ID` is the deployment's trusted check publisher. The verifier runs Gitleaks and the pinned baseline tests in an isolated environment without production credentials and keeps its check-signing credential separate from contributor code. Its GitHub App publishes two check runs named `Gitleaks` and `CI` on the upstream repository for the PR's exact head SHA. Both runs use this `external_id`:

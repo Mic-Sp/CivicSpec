@@ -39,8 +39,11 @@ test("alerts recheck current roles and suspension rather than trusting stale she
 test("a selected builder workspace never loads owner tasks and an ungranted requested role fails closed", async () => {
   const user = { id: "multi-role", email: "multi@example.invalid", displayName: "Synthetic Multi Role", roles: ["PROBLEM_OWNER", "DEVELOPER"] as const };
   const current = { ...user, isSuspended: false, roles: user.roles.map(role => ({ role })), preference: { activeRole: "DEVELOPER" as const } };
-  const tx = { user: { findUnique: async () => current } };
-  // There are deliberately no private table delegates: selecting the builder role must not read them.
+  const tx = { user: { findUnique: async () => current }, projectAssignment: { findFirst: async (input: { where: { developerId: string } }) => {
+    assert.equal(input.where.developerId, user.id);
+    return null;
+  } } };
+  // There are deliberately no owner table delegates: selecting the builder role must not read them.
   const db = { $transaction: async (fn: (value: typeof tx) => Promise<unknown>) => fn(tx) } as unknown as PrismaClient;
   const service = createAlertService(db, async () => user);
   assert.deepEqual(await service.read(), { role: "DEVELOPER", items: [], total: 0 });

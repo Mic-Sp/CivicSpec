@@ -25,6 +25,10 @@ export default async function ActiveDeliveryPage() {
         <p>{delivery.slug}{delivery.specificationVersion ? ` · Specification version ${delivery.specificationVersion}` : ""}</p>
         <Link className="secondary-button" href={`${builderProjectsPath}/${delivery.slug}`}>Manage claim</Link>
       </section>
+      {delivery.changeFeedback && <section className="workspace-panel" aria-labelledby="delivery-revision">
+        <h2 id="delivery-revision">Changes requested</h2>
+        <p className="verbatim">{delivery.changeFeedback}</p>
+      </section>}
       <section className="workspace-panel" aria-labelledby="delivery-fork">
         <h2 id="delivery-fork">Private fork</h2>
         {delivery.fork ? <>
@@ -67,7 +71,7 @@ export default async function ActiveDeliveryPage() {
     </> : <section className="workspace-panel" aria-labelledby="delivery-empty">
       <h2 id="delivery-empty">No active assignment</h2>
       {cleanup && <div>
-        <p>Repository access cleanup is pending for a released claim.</p>
+        <p>Repository access cleanup is pending for a previous claim.</p>
         <DeliveryForm action={deliveryAction.bind(null, "revoke", user.id, cleanup.id, null)} label="Retry repository cleanup" />
       </div>}
       <Link className="primary-button" href={builderProjectsPath}>Browse Builder projects</Link>

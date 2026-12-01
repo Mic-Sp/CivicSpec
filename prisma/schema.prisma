@@ -708,6 +708,8 @@ model Review {
   deliveredSha  String   // Exact commit SHA reviewed (FR-142)
   decision      String   // APPROVED, CHANGES_REQUESTED
   rationale     String
+  pullRequestId String?  // Provider-linked evidence for Step 7A decisions
+  ownerSummary  Json?    // Plain-language evidence reviewed against the pinned criteria
   isInvalidated Boolean  @default(false) // Flipped true if new commit pushed after approval
   createdAt     DateTime @default(now())
 
@@ -722,6 +724,9 @@ model AcceptanceRecord {
   specVersion  Int
   deliveredSha String
   notes        String?
+  pullRequestId String?
+  reviewId     String?
+  decision     String   @default("ACCEPTED") // ACCEPTED, REVISION_REQUESTED
   isInvalidated Boolean  @default(false)
   acceptedAt   DateTime @default(now())
 
@@ -736,6 +741,11 @@ model ContributionRecord {
   specVersion      Int
   acceptedSha      String
   prNumber         Int
+  assignmentId     String?   @unique
+  technicalReviewId String?
+  ownerAcceptanceId String?
+  mergeCommitSha    String?
+  synthetic        Boolean   @default(false)
   neutralTitle     String
   neutralSummary   String
   verifiedSkills   String[]

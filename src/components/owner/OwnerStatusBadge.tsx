@@ -11,6 +11,8 @@ const statuses = {
   UNRESOLVED: { label: "Unresolved", tone: "warning", icon: AlertCircle },
   MISSING: { label: "Missing", tone: "warning", icon: AlertCircle },
   RECORDED: { label: "Recorded", tone: "success", icon: CheckCircle2 },
+  STAKEHOLDER_ACCEPTANCE: { label: "Awaiting owner acceptance", tone: "warning", icon: Clock3 },
+  COMPLETED: { label: "Completed", tone: "success", icon: CheckCircle2 },
 } as const;
 export function OwnerStatusBadge({ status }: { status: string }) {
   const detail = statuses[status as keyof typeof statuses];

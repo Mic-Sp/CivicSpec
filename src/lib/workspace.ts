@@ -1,5 +1,6 @@
 import type { RoleType } from "@prisma/client";
 import { builderDeliveryPath, builderProjectsPath } from "./builder";
+import { contributionsPath, verificationQueuePath } from "./acceptance";
 
 export const workspaceRoles: readonly RoleType[] = ["ADMIN", "REVIEWER", "PROBLEM_OWNER", "DEVELOPER"];
 export const roleNames: Record<RoleType, string> = { ADMIN: "Administrator", REVIEWER: "Reviewer", PROBLEM_OWNER: "Problem owner", DEVELOPER: "Builder" };
@@ -18,16 +19,16 @@ export const workspaceContent: Record<RoleType, { title: string; introduction: s
   DEVELOPER: {
     title: "Builder dashboard", introduction: "A place to contribute your skills and build meaningful experience.",
     next: "Check your GitHub connection, sandbox calibration, and availability for a micro-project.",
-    sections: [{ name: "Readiness", description: "Review your micro-project prerequisites.", href: "/app/builder" }, { name: "Sandbox Calibration", description: "Practice a bounded change with synthetic data.", href: "/app/builder/calibration" }, { name: "Builder projects", description: "Find opportunities and manage your active claim.", href: builderProjectsPath }, { name: "Active delivery", description: "Set up your fork, track checks, and submit your deliverable.", href: builderDeliveryPath }, { name: "Contributions", description: "Inspect evidence from completed, independently reviewed work." }],
+    sections: [{ name: "Readiness", description: "Review your micro-project prerequisites.", href: "/app/builder" }, { name: "Sandbox Calibration", description: "Practice a bounded change with synthetic data.", href: "/app/builder/calibration" }, { name: "Builder projects", description: "Find opportunities and manage your active claim.", href: builderProjectsPath }, { name: "Active delivery", description: "Set up your fork, track checks, and submit your deliverable.", href: builderDeliveryPath }, { name: "Contributions", description: "Inspect evidence from completed, independently reviewed work.", href: contributionsPath }],
   },
   REVIEWER: {
     title: "Reviewer dashboard", introduction: "A place for independent review and clear, actionable feedback.",
     next: "Open the specification queue to review requests, eligibility attestations, and source evidence.",
-    sections: [{ name: "Specification queue", description: "Review scope, criteria, and source-supported requirements.", href: "/app/review" }, { name: "Implementation queue", description: "Review implementation evidence for the exact delivered revision." }, { name: "Review history", description: "Follow your review decisions and feedback." }],
+    sections: [{ name: "Specification queue", description: "Review scope, criteria, and source-supported requirements.", href: "/app/review" }, { name: "Implementation queue", description: "Review implementation evidence for the exact delivered revision.", href: verificationQueuePath }, { name: "Review history", description: "Follow your review decisions and feedback." }],
   },
   ADMIN: {
     title: "Administrator dashboard", introduction: "A place to support safe, accountable pilot operations.",
     next: "Review your account details. Operational tools will become available as pilot workflows are introduced.",
-    sections: [{ name: "Specification queue", description: "Oversee intake reviews and eligibility decisions.", href: "/app/review" }, { name: "Operations", description: "Follow pilot operations and readiness." }, { name: "People and roles", description: "Manage authorized participation through reviewed processes." }, { name: "Audit", description: "Inspect consequential actions and their recorded rationale." }],
+    sections: [{ name: "Specification queue", description: "Oversee intake reviews and eligibility decisions.", href: "/app/review" }, { name: "Implementation queue", description: "Verify submitted revisions against the approved scope.", href: verificationQueuePath }, { name: "Operations", description: "Follow pilot operations and readiness." }, { name: "People and roles", description: "Manage authorized participation through reviewed processes." }, { name: "Audit", description: "Inspect consequential actions and their recorded rationale." }],
   },
 };

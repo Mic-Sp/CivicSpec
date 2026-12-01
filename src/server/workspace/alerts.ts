@@ -6,6 +6,9 @@ import { selectWorkspaceRole } from "@/lib/workspace";
 import { ownerSubmissionScope } from "@/server/discovery/owner-scope";
 import { AuthError } from "@/server/auth/errors";
 import { authUserSelect, projectAuthUser, type AuthUser } from "@/server/auth/user";
+import { acceptancePath, reviewDeliveryPath } from "@/lib/acceptance";
+import { builderDeliveryPath } from "@/lib/builder";
+import { acceptanceScope, reviewReady, submittedAssignment, technicalScope } from "@/server/acceptance/policy";
 
 // Live blockers cannot be dismissed. Explicit projections never join confidential builder records.
 export function createAlertService(db: PrismaClient, resolveUser: () => Promise<AuthUser | null>) {
@@ -85,6 +88,35 @@ export function createAlertService(db: PrismaClient, resolveUser: () => Promise<
             href: `/app/review/${encodeURIComponent(project.submissionId)}`, action: "Open project review",
           });
           total += count;
+        }
+        if (activeRole === "REVIEWER" || activeRole === "ADMIN" || activeRole === "PROBLEM_OWNER") {
+          const role = activeRole;
+          const where: Prisma.ProjectWhereInput = role === "PROBLEM_OWNER"
+            ? { ...acceptanceScope(user.id), state: "STAKEHOLDER_ACCEPTANCE", assignments: { none: { developerId: user.id }, some: submittedAssignment } }
+            : { AND: [reviewReady, technicalScope(user.id, role === "ADMIN")] };
+          const [projects, count] = await Promise.all([
+            tx.project.findMany({ where, take: 20, orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
+              select: { id: true, opaqueSlug: true } }),
+            tx.project.count({ where }),
+          ]);
+          const owner = role === "PROBLEM_OWNER";
+          for (const project of projects) items.push({
+            id: `delivery:${project.id}`, role, title: `${project.opaqueSlug} is ready for ${owner ? "your review" : "technical verification"}`,
+            preview: owner ? "Review the agreed outcomes and decide whether the work meets them." : "Review the submitted revision against the approved specification.",
+            href: owner ? acceptancePath(project.id) : reviewDeliveryPath(project.id), action: owner ? "Review deliverable" : "Verify deliverable",
+          });
+          total += count;
+        }
+        if (activeRole === "DEVELOPER") {
+          const revision = await tx.projectAssignment.findFirst({
+            where: { developerId: user.id, status: "IN_PROGRESS", identityUnlocked: true, project: { state: "CHANGES_REQUESTED" } },
+            select: { id: true, project: { select: { opaqueSlug: true } } },
+          });
+          if (revision) {
+            items.push({ id: `revision:${revision.id}`, role: "DEVELOPER", title: `Changes requested for ${revision.project.opaqueSlug}`,
+              preview: "Read the feedback before submitting your updated work.", href: builderDeliveryPath, action: "View revision feedback" });
+            total++;
+          }
         }
         return { role: activeRole, items, total };
       }, { isolationLevel: "RepeatableRead", timeout: 15000 });

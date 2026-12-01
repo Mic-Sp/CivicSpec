@@ -30,6 +30,9 @@ test("live adapter uses a repository-scoped App token and verifies a private per
   let invitationPermission = "read";
   let linkedFork = personalFork;
   let invitations = 0;
+  let mergedBy = "delivery-app[bot]";
+  let merged = false;
+  let mergeCalls = 0;
   const adapter = createLiveDeliveryAdapter({
     appId: "12", checkAppId: "15", organization: "approved-org", privateKey: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
     fetch: async (input, init) => {
@@ -38,17 +41,33 @@ test("live adapter uses a repository-scoped App token and verifies a private per
       const method = init?.method;
       assert.equal(init?.redirect, "error");
       const key = url.pathname;
-      if (key === `${path}/installation`) return Response.json({ id: 6 });
+      if (key === `${path}/installation`) return Response.json({ id: 6, app_slug: "delivery-app" });
       if (key === "/app/installations/6/access_tokens") {
         const headers = new Headers(init?.headers);
         assert.match(headers.get("authorization")!, /^Bearer [\w-]+\.[\w-]+\.[\w-]+$/);
         const scoped = JSON.parse(String(init?.body));
         assert.deepEqual(scoped.repository_ids, [99]);
+        if (scoped.permissions.contents === "write") {
+          assert.deepEqual(scoped.permissions, { contents: "write", pull_requests: "read" });
+          return Response.json({ token: "test-merge-token", expires_at: new Date(Date.now() + 600000).toISOString() });
+        }
         assert.equal(scoped.permissions.contents, "read");
         assert.equal(scoped.permissions.checks, "read");
         return Response.json({ token: "test-installation-token", expires_at: new Date(Date.now() + 600000).toISOString() });
       }
-      assert.equal(new Headers(init?.headers).get("authorization"), "Bearer test-installation-token");
+      const authorization = new Headers(init?.headers).get("authorization");
+      if (key.endsWith("/pulls/1/merge")) {
+        assert.equal(authorization, "Bearer test-merge-token");
+        assert.equal(method, "PUT");
+        assert.deepEqual(JSON.parse(String(init?.body)), { sha: head, merge_method: "merge" });
+        mergeCalls++;
+        merged = true;
+        return Response.json({ merged: true, sha: "e".repeat(40) });
+      }
+      if (key.endsWith("/pulls/1") && authorization === "Bearer test-merge-token") return Response.json(merged
+        ? { ...pr, state: "closed", merged: true, merged_at: "2026-12-01T18:01:00Z", merged_by: { login: mergedBy, type: "Bot" }, merge_commit_sha: "e".repeat(40) }
+        : pr);
+      assert.equal(authorization, "Bearer test-installation-token");
       if (key === "/users/builder") return Response.json(builder);
       if (key === path) return Response.json({ id: 99, private: true, allow_forking: true, default_branch: "main", fork: false, archived: false, disabled: false });
       if (key.endsWith("/permission")) return Response.json({
@@ -98,6 +117,13 @@ test("live adapter uses a repository-scoped App token and verifies a private per
   assert.equal(pullChecks(await adapter.readPull(context, fork, 1, null), null).gitleaksStatus, "FAILED");
   workflowSha = "d".repeat(40);
   assert.equal(pullChecks(await adapter.readPull(context, fork, 1, null), null).ciStatus, "FAILED");
+  const acceptedAt = new Date("2026-12-01T18:00:00Z");
+  await assert.rejects(adapter.merge!(context, fork, 1, "11", "0".repeat(40), acceptedAt));
+  assert.equal(await adapter.merge!(context, fork, 1, "11", head, acceptedAt), "e".repeat(40));
+  assert.equal(await adapter.merge!(context, fork, 1, "11", head, acceptedAt), "e".repeat(40));
+  assert.equal(mergeCalls, 1);
+  mergedBy = "unrelated-automation[bot]";
+  await assert.rejects(adapter.merge!(context, fork, 1, "11", head, acceptedAt));
   permission = "write";
   await assert.rejects(adapter.access(context), /read-only/);
   await assert.rejects(adapter.revoke(context), /read-only/);

@@ -14,6 +14,8 @@ const revision = z.object({
   id: githubId, number: githubId, state: z.enum(["open", "closed"]), merged: z.boolean(), draft: z.boolean(), updated_at: z.iso.datetime(),
   user: person, base: z.object({ ref: z.literal("main"), sha, repo: z.object({ id: githubId, private: z.literal(true) }) }),
   head: z.object({ sha, repo: forkRepository }),
+  merged_at: z.iso.datetime().nullish(), merge_commit_sha: sha.nullish(),
+  merged_by: z.object({ login: z.string(), type: z.string() }).nullish(),
 });
 const invitations = z.array(z.object({ id: githubId, invitee: person, permissions: z.string() }).loose().or(
   z.object({ id: githubId, invitee: z.null() }),
@@ -33,7 +35,7 @@ export function createLiveDeliveryAdapter(config: {
   appId: string; privateKey: string; checkAppId: string; organization: string; fetch?: typeof fetch;
 }): Extract<DeliveryAdapter, { kind: "github" }> {
   const request = config.fetch ?? fetch;
-  const tokens = new Map<string, { value: string; expiresAt: number }>();
+  const tokens = new Map<string, { value: string; expiresAt: number; slug?: string }>();
 
   async function api(path: string, credential: string, options: { method?: string; data?: unknown; missing?: boolean } = {}) {
     try {
@@ -64,33 +66,35 @@ export function createLiveDeliveryAdapter(config: {
     } catch { throw unavailable(); }
   }
 
-  async function scoped(context: DeliveryContext) {
+  async function scoped(context: DeliveryContext, merge = false) {
     try {
       const repository = context.repository;
       const repositoryId = githubId.parse(Number(repository.id));
       if (String(repositoryId) !== repository.id || repository.owner.toLowerCase() !== config.organization.toLowerCase() ||
         !login.safeParse(context.identity.handle).success || !/^[1-9]\d*$/.test(context.identity.id)) throw unavailable();
       const repo = `/repos/${login.parse(repository.owner)}/${name.parse(repository.name)}`;
-      let token = tokens.get(repository.id);
+      const key = `${repository.id}:${merge ? "merge" : "delivery"}`;
+      let token = tokens.get(key);
       if (!token || token.expiresAt <= Date.now() + 60_000) {
         const issued = Math.floor(Date.now() / 1000);
         const encoded = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
         const claims = `${encoded({ alg: "RS256", typ: "JWT" })}.${encoded({ iss: config.appId, iat: issued - 30, exp: issued + 540 })}`;
         const signature = createSign("RSA-SHA256").update(claims).sign(config.privateKey.replaceAll("\\n", "\n"), "base64url");
         const jwt = `${claims}.${signature}`;
-        const installation = z.object({ id: githubId }).parse(await api(`${repo}/installation`, jwt));
+        const installation = z.object({ id: githubId, app_slug: z.string().optional() }).parse(await api(`${repo}/installation`, jwt));
         const access = z.object({ token: z.string().min(1), expires_at: z.iso.datetime() }).parse(
           await api(`/app/installations/${installation.id}/access_tokens`, jwt, {
             method: "POST", data: {
-              repository_ids: [repositoryId], permissions: { administration: "write", contents: "read", checks: "read", pull_requests: "read", actions: "read" },
+              repository_ids: [repositoryId], permissions: merge ? { contents: "write", pull_requests: "read" }
+                : { administration: "write", contents: "read", checks: "read", pull_requests: "read", actions: "read" },
             },
           }),
         );
-        token = { value: access.token, expiresAt: Date.parse(access.expires_at) };
+        token = { value: access.token, expiresAt: Date.parse(access.expires_at), slug: installation.app_slug };
         if (tokens.size >= 128) tokens.clear();
-        tokens.set(repository.id, token);
+        tokens.set(key, token);
       }
-      return { repo, token: token.value };
+      return { repo, token: token.value, slug: token.slug };
     } catch { throw unavailable(); }
   }
 
@@ -127,6 +131,24 @@ export function createLiveDeliveryAdapter(config: {
 
   return {
     kind: "github",
+    async merge(context, fork, number, prId, expectedSha, acceptedAt) {
+      const route = await scoped(context, true);
+      const path = `${route.repo}/pulls/${number}`;
+      const pull = revision.parse(await api(path, route.token));
+      if (String(pull.id) !== prId || pull.number !== number || String(pull.base.repo.id) !== context.repository.id ||
+        String(pull.head.repo.id) !== fork.id || String(pull.head.repo.owner.id) !== context.identity.id ||
+        String(pull.user.id) !== context.identity.id || pull.head.sha !== expectedSha || pull.draft) throw unavailable();
+      if (pull.merged) {
+        const floor = Math.floor(acceptedAt.getTime() / 1000) * 1000;
+        if (route.slug && pull.merged_by?.type === "Bot" && pull.merged_by.login === `${route.slug}[bot]` &&
+          pull.merged_at && Date.parse(pull.merged_at) >= floor && pull.merge_commit_sha) return pull.merge_commit_sha;
+        throw unavailable();
+      }
+      if (pull.state !== "open") throw unavailable();
+      return z.object({ merged: z.literal(true), sha }).parse(await api(`${path}/merge`, route.token, {
+        method: "PUT", data: { sha: expectedSha, merge_method: "merge" },
+      })).sha;
+    },
     async access(context) {
       const route = await scoped(context);
       await verifyUpstream(context, route);

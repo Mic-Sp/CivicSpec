@@ -343,6 +343,15 @@ h1 {
 .builder-project-brief { padding-block: 0; }
 .delivery-checks { display: flex; flex-wrap: wrap; gap: var(--space-6); margin-block: var(--space-4); }
 .delivery-checks dt { font-weight: 600; margin-bottom: var(--space-2); }
+.decision-form { display: grid; gap: var(--space-4); margin-top: var(--space-4); max-width: var(--measure-max); }
+.decision-form button { justify-self: start; }
+.decision-form textarea, .decision-form select {
+  min-height: var(--control-min-height); min-width: 0; width: 100%; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-control); border-radius: var(--radius-control);
+  background: var(--color-surface); color: var(--color-text-primary);
+}
+.decision-form textarea { resize: vertical; }
+.decision-outcomes { display: grid; gap: var(--space-3); margin-top: var(--space-4); list-style: decimal; padding-inline-start: var(--space-6); }
 
 @media (max-width: 74.99rem) {
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }

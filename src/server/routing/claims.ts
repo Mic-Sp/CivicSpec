@@ -245,7 +245,10 @@ export function createClaimService(db: PrismaClient, resolveUser: () => Promise<
         });
         // Preserve the original routing policy. An unsafe revocation leaves the
         // project in its current state so neither catalog can offer it again.
-        if (!pending && reopenableStates.has(assignment.project.state)) {
+        const acceptedDelivery = assignment.project.state === "STAKEHOLDER_ACCEPTANCE" && await tx.acceptanceRecord.findFirst({
+          where: { projectId: assignment.projectId, decision: "ACCEPTED", isInvalidated: false }, select: { id: true },
+        });
+        if (!pending && !acceptedDelivery && reopenableStates.has(assignment.project.state)) {
           const changed = await tx.project.updateMany({
             where: { id: assignment.projectId, version: assignment.project.version, state: assignment.project.state },
             data: { state: "PUBLISHED", version: { increment: 1 } },
