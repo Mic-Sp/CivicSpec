@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ProjectClaimForm } from "@/components/builder/ProjectClaimForm";
 import { ReadinessStatus } from "@/components/builder/ReadinessStatus";
 import { ProjectBrief } from "@/components/catalog/ProjectBrief";
-import { builderProjectsPath } from "@/lib/builder";
+import { builderDeliveryPath, builderProjectsPath } from "@/lib/builder";
 import { builderClaims, requireBuilderPage } from "@/server/builder/request";
 import { projectClaimAction } from "../actions";
 
@@ -30,6 +30,7 @@ export default async function BuilderProjectPage({ params }: { params: Promise<{
           {assignment.repositoryReady ? "Repository access verified" : "Repository setup pending"}
         </ReadinessStatus></p>
         {!assignment.repositoryReady && <p>You have an active assignment. Wait for repository access before starting implementation.</p>}
+        <Link className="primary-button" href={builderDeliveryPath}>Open active delivery</Link>
       </section>
       <section className="workspace-panel" aria-labelledby="release-claim">
         <h2 id="release-claim">Release your claim</h2>

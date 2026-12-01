@@ -69,6 +69,23 @@ export function createAlertService(db: PrismaClient, resolveUser: () => Promise<
             href: row.intakeReviewerId || role === "ADMIN" ? `/app/review/${encodeURIComponent(row.id)}` : `/app/review?request=${encodeURIComponent(row.id)}`, action: row.intakeReviewerId || role === "ADMIN" ? "Open review" : "Review and claim" });
           for (const row of orgs) items.push({ id: `attestation:${row.id}`, role, title: "Noncommercial attestation awaiting review", preview: "An eligibility decision is needed.", href: `/app/review/eligibility/${encodeURIComponent(row.id)}`, action: "Review attestation" });
         }
+        if (activeRole === "ADMIN") {
+          const where = { status: "FAILED_RECONCILIATION" } as const;
+          const [grants, count] = await Promise.all([
+            tx.repositoryAccessGrant.findMany({
+              where, orderBy: { id: "asc" }, take: 20, select: { id: true, repository: {
+                select: { project: { select: { opaqueSlug: true, submissionId: true } } },
+              } },
+            }),
+            tx.repositoryAccessGrant.count({ where }),
+          ]);
+          for (const { id, repository: { project } } of grants) items.push({
+            id: `repo-revoke:${id}`, role: "ADMIN", title: `Repository access cleanup for ${project.opaqueSlug}`,
+            preview: "Reassignment is blocked until GitHub access revocation is verified.",
+            href: `/app/review/${encodeURIComponent(project.submissionId)}`, action: "Open project review",
+          });
+          total += count;
+        }
         return { role: activeRole, items, total };
       }, { isolationLevel: "RepeatableRead", timeout: 15000 });
     },

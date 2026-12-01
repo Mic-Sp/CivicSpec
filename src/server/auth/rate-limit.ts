@@ -18,6 +18,7 @@ const limits = {
   "project-publication": 60,
   "builder-readiness": 30,
   "builder-claims": 30,
+  "builder-delivery": 60,
 } as const;
 export type AuthLimitScope = keyof typeof limits;
 

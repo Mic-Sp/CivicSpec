@@ -43,6 +43,7 @@ const serverEnvSchema = z.object({
   ),
   GITHUB_APP_PRIVATE_KEY: optionalText,
   GITHUB_WEBHOOK_SECRET: optionalText,
+  GITHUB_DELIVERY_CHECK_APP_ID: z.preprocess(value => value === "" ? undefined : value, z.string().regex(/^\d+$/).optional()),
   GITHUB_OAUTH_CLIENT_ID: optionalText,
   GITHUB_OAUTH_CLIENT_SECRET: optionalText,
   GITHUB_ORG: z.string().min(1).default("civicspec-org"),

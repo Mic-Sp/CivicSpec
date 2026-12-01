@@ -217,7 +217,16 @@ export function createClaimService(db: PrismaClient, resolveUser: () => Promise<
         // Only cancel queued, ungranted work. A future grant executor must reserve
         // the work before making a GitHub request so withdrawal can see it in flight.
         await tx.repositoryAccessGrant.updateMany({
-          where: { assignmentId, status: { in: ["NOT_GRANTED", "PENDING_GRANT"] }, grantedAt: null, lastError: null },
+          where: {
+            assignmentId, status: { in: ["NOT_GRANTED", "PENDING_GRANT"] }, grantedAt: null, lastError: null, readGrantStartedAt: null,
+          },
+          data: { status: "REVOKED", revokedAt: at },
+        });
+        await tx.repositoryAccessGrant.updateMany({
+          where: {
+            assignmentId, status: "ACTIVE_VERIFIED", forkRepoId: { startsWith: "synthetic:fork:" },
+            repository: { githubRepoId: { startsWith: "synthetic:" } },
+          },
           data: { status: "REVOKED", revokedAt: at },
         });
         await tx.repositoryAccessGrant.updateMany({

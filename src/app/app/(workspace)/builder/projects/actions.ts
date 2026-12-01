@@ -11,6 +11,7 @@ import { AuthError } from "@/server/auth/errors";
 import { requireAuthOrigin } from "@/server/auth/origin";
 import { createAuthRateLimit } from "@/server/auth/rate-limit";
 import { builderClaims } from "@/server/builder/request";
+import { builderDelivery } from "@/server/github/delivery-request";
 import { ClaimUnavailable } from "@/server/routing/claims";
 
 export async function projectClaimAction(
@@ -27,7 +28,11 @@ export async function projectClaimAction(
     if (values.length !== 1 || values[0] !== "yes") return { status: "error", message: "Confirm the action before continuing." };
 
     if (operation === "claim") await builderClaims.claim(slug, snapshot, true);
-    else if (operation === "release") await builderClaims.release(slug, snapshot);
+    else if (operation === "release" && typeof snapshot === "string") {
+      await builderClaims.release(slug, snapshot);
+      await builderDelivery.reconcileRelease(snapshot).catch(() => false);
+      revalidatePath("/app/builder/active");
+    }
     else throw new AuthError(403);
   } catch (error) {
     const message = error instanceof AuthError ? "Builder projects are unavailable."
