@@ -2,7 +2,7 @@ import "server-only";
 
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
-import { calibrationExercise, type calibrationLabels } from "@/lib/builder";
+import { activeAssignmentStatuses, calibrationExercise, type calibrationLabels } from "@/lib/builder";
 import { AuthError } from "@/server/auth/errors";
 import type { AuthUser } from "@/server/auth/user";
 import { checkCalibrationSolution } from "./exercise";
@@ -16,12 +16,12 @@ export function localBuilderSandboxEnabled(appUrl: string, mode: string, explici
 
 const githubHandle = z.string().trim().regex(/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i).transform(value => value.toLowerCase());
 
-async function readBuilder(db: Prisma.TransactionClient, userId: string, allowLocalSandbox: boolean) {
+export async function readBuilder(db: Prisma.TransactionClient, userId: string, allowLocalSandbox: boolean) {
   const builder = await db.user.findUniqueOrThrow({
     where: { id: userId },
     select: {
       developerProfile: { select: { githubUserId: true, githubUsername: true, githubVerifiedAt: true } },
-      assignments: { where: { status: "ACTIVE" }, select: { id: true }, take: 1 },
+      assignments: { where: { status: { in: activeAssignmentStatuses } }, select: { id: true }, take: 1 },
       partnerReferrals: {
         where: { status: "VERIFIED", consentRecorded: true, verifiedAt: { not: null }, verifiedById: { not: null } },
         select: { id: true },
@@ -51,6 +51,7 @@ async function readBuilder(db: Prisma.TransactionClient, userId: string, allowLo
 
   return {
     verifiedHandle,
+    verifiedReferral,
     attempt,
     readiness: {
       github: { handle: profile?.githubUsername ?? null, verified: Boolean(verifiedHandle), simulated },

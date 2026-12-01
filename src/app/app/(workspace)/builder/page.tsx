@@ -1,11 +1,16 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { BuilderForm } from "@/components/builder/BuilderForm";
 import { ReadinessStatus } from "@/components/builder/ReadinessStatus";
-import { calibrationLabels } from "@/lib/builder";
+import { builderProjectsPath, calibrationLabels } from "@/lib/builder";
 import { builderService, localBuilderSandbox, requireBuilderPage } from "@/server/builder/request";
 
 export default async function BuilderReadinessPage() {
   const user = await requireBuilderPage("/app/builder");
+  return <Suspense fallback={<p role="status">Loading Builder readiness…</p>}><Readiness userId={user.id} /></Suspense>;
+}
+
+async function Readiness({ userId }: { userId: string }) {
   const { github, assignmentAvailable, calibration, readyToClaim } = await builderService.read();
   const calibrationComplete = calibration.status === "PASSED" || calibration.status === "BYPASSED";
   const calibrationLink = calibration.status === "PASSED" ? "View calibration result"
@@ -22,7 +27,9 @@ export default async function BuilderReadinessPage() {
       <p>{readyToClaim
         ? "Your readiness checks are complete. Individual opportunities have their own availability and requirements."
         : "You need a verified GitHub handle, a completed calibration prerequisite, and an open claim slot."}</p>
-      {readyToClaim && <Link href="/projects" className="primary-button">Browse projects</Link>}
+      {(readyToClaim || !assignmentAvailable) && <Link href={builderProjectsPath} className="primary-button">
+        {assignmentAvailable ? "Browse projects" : "Manage your claim"}
+      </Link>}
     </section>
     <section aria-labelledby="readiness-checklist-heading">
       <h2 id="readiness-checklist-heading">Readiness checklist</h2>
@@ -31,7 +38,7 @@ export default async function BuilderReadinessPage() {
           <h3>GitHub account</h3>
           <p><ReadinessStatus tone={github.verified ? "success" : "warning"}>{github.verified ? "Verified" : "Verification required"}</ReadinessStatus></p>
           {github.handle && <p><strong>@{github.handle}</strong>{github.simulated && localBuilderSandbox ? " · Local test account" : ""}</p>}
-          {!github.verified && (localBuilderSandbox ? <BuilderForm mode="bind" userId={user.id} />
+          {!github.verified && (localBuilderSandbox ? <BuilderForm mode="bind" userId={userId} />
             : <p>GitHub verification is required for project participation. Account connection will be available in a future update.</p>)}
         </li>
         <li className="workspace-panel">

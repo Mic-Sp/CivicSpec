@@ -1,4 +1,5 @@
 import type { RoleType } from "@prisma/client";
+import { builderProjectsPath } from "./builder";
 
 export const workspaceRoles: readonly RoleType[] = ["ADMIN", "REVIEWER", "PROBLEM_OWNER", "DEVELOPER"];
 export const roleNames: Record<RoleType, string> = { ADMIN: "Administrator", REVIEWER: "Reviewer", PROBLEM_OWNER: "Problem owner", DEVELOPER: "Builder" };
@@ -17,7 +18,7 @@ export const workspaceContent: Record<RoleType, { title: string; introduction: s
   DEVELOPER: {
     title: "Builder dashboard", introduction: "A place to contribute your skills and build meaningful experience.",
     next: "Check your GitHub connection, sandbox calibration, and availability for a micro-project.",
-    sections: [{ name: "Readiness", description: "Review your micro-project prerequisites.", href: "/app/builder" }, { name: "Sandbox Calibration", description: "Practice a bounded change with synthetic data.", href: "/app/builder/calibration" }, { name: "Explore projects", description: "Discover anonymous community opportunities.", href: "/projects" }, { name: "Contributions", description: "Inspect evidence from completed, independently reviewed work." }],
+    sections: [{ name: "Readiness", description: "Review your micro-project prerequisites.", href: "/app/builder" }, { name: "Sandbox Calibration", description: "Practice a bounded change with synthetic data.", href: "/app/builder/calibration" }, { name: "Builder projects", description: "Find opportunities and manage your active claim.", href: builderProjectsPath }, { name: "Contributions", description: "Inspect evidence from completed, independently reviewed work." }],
   },
   REVIEWER: {
     title: "Reviewer dashboard", introduction: "A place for independent review and clear, actionable feedback.",

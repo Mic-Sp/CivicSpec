@@ -566,7 +566,8 @@ model ProjectAssignment {
   projectId        String
   developerId      String
   matchedTier      RoutingTier  // Recorded internally for analytics; never shown publicly
-  status           String       @default("ACTIVE") // ACTIVE, WITHDRAWN, REASSIGNED, COMPLETED
+  status           String       @default("ACTIVE") // ACTIVE, IN_PROGRESS, SUBMITTED_FOR_VERIFICATION, WITHDRAWN, REASSIGNED, COMPLETED
+  specificationVersion Int? // Required for new claims, nullable for historical assignments
   identityUnlocked Boolean      @default(false)
   unlockedAt       DateTime?
   withdrawnAt      DateTime?
@@ -575,9 +576,10 @@ model ProjectAssignment {
 
   project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   developer User    @relation(fields: [developerId], references: [id])
+  accessGrant RepositoryAccessGrant?
 
   @@index([projectId, status])
-  // The migration enforces one ACTIVE assignment per developer with a partial unique index.
+  // Partial unique indexes enforce one ongoing assignment per developer and per project.
 }
 
 // ============================================================================
@@ -599,6 +601,7 @@ model RepositoryTemplate {
   createdAt           DateTime @default(now())
   specificationDrafts Specification[]
   projects Project[]
+  repositories RepositoryReference[]
 }
 
 model RepositoryReference {
@@ -618,6 +621,7 @@ model RepositoryReference {
   provisionedAt         DateTime       @default(now())
 
   project      Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  template     RepositoryTemplate      @relation(fields: [templateId], references: [id], onDelete: Restrict)
   accessGrants RepositoryAccessGrant[]
   issues       GitHubIssueReference[]
   pullRequests PullRequestReference[]
@@ -627,6 +631,7 @@ model RepositoryAccessGrant {
   id             String           @id @default(cuid())
   projectId      String
   userId         String
+  assignmentId   String?          @unique
   githubUsername String
   permission     String           // "pull" (Read) for builders in FREE_FORK_CI; "push" for reviewers
   status         RepoAccessStatus @default(PENDING_GRANT)
@@ -635,6 +640,7 @@ model RepositoryAccessGrant {
   revokedAt      DateTime?
 
   repository RepositoryReference @relation(fields: [projectId], references: [projectId], onDelete: Cascade)
+  assignment ProjectAssignment? @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
 
   @@index([projectId, userId, status])
 }

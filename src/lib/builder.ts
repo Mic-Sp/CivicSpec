@@ -12,3 +12,6 @@ export const calibrationLabels = {
 } as const;
 
 export type BuilderFormState = { status: "idle" | "error" | "success"; message: string };
+
+export const activeAssignmentStatuses = ["ACTIVE", "IN_PROGRESS", "SUBMITTED_FOR_VERIFICATION"];
+export const builderProjectsPath = "/app/builder/projects";

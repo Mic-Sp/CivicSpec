@@ -129,7 +129,7 @@ test("an independent builder can fail checks, retry, and reach readiness", async
   await expect(page.getByText(/Solution fingerprint/)).toBeVisible();
   await page.getByRole("link", { name: "Back to Builder readiness" }).click();
   await expect(page.getByRole("heading", { name: "Ready to claim" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Browse projects", exact: true })).toHaveAttribute("href", "/projects");
+  await expect(page.getByRole("link", { name: "Browse projects", exact: true })).toHaveAttribute("href", "/app/builder/projects");
   const history = await db.sandboxCalibration.findMany({ where: { userId: openTrial }, orderBy: { evaluatedAt: "asc" } });
   expect(history.map(item => item.passed)).toEqual([false, true]);
   expect(await db.auditEvent.count({ where: { entityType: "SandboxCalibration", entityId: { in: history.map(item => item.id) } } })).toBe(2);
