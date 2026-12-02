@@ -39,14 +39,21 @@ test("workspace authorization, privacy, and theme persistence in PostgreSQL", as
       assert.equal(await prisma.userRole.count({ where: { userId: id } }), 2);
     });
 
-    await context.test("Light/Dark/System persist without overwriting active-role preference", async () => {
-      for (const [theme, expected] of [["light", "LIGHT"], ["dark", "DARK"], ["system", "SYSTEM"]] as const) {
+    await context.test("legacy SYSTEM reads as an unset preference and explicit themes persist across new sessions", async () => {
+      assert.equal((await prisma.userPreference.findUniqueOrThrow({ where: { userId: id } })).theme, "SYSTEM");
+      assert.equal((await service.read())?.theme, "system");
+      for (const [theme, expected] of [["light", "LIGHT"], ["dark", "DARK"]] as const) {
         await service.save({ expectedUserId: id, theme });
         const stored = await prisma.userPreference.findUniqueOrThrow({ where: { userId: id } });
         assert.equal(stored.theme, expected); assert.equal(stored.activeRole, "REVIEWER");
-        assert.equal((await service.read())?.theme, theme);
+        const freshSession = await auth.createSession(id);
+        try {
+          const newDevice = createWorkspaceService(prisma, () => auth.resolveSession(freshSession.token));
+          assert.equal((await newDevice.read())?.theme, theme);
+        } finally {
+          await auth.revokeSession(freshSession.token);
+        }
       }
-      await service.save({ expectedUserId: id, theme: "dark" });
       await service.save({ expectedUserId: id, activeRole: "ADMIN" });
       assert.equal((await prisma.userPreference.findUniqueOrThrow({ where: { userId: id } })).theme, "DARK");
     });

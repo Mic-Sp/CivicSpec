@@ -4,7 +4,7 @@ import { runInNewContext } from "node:vm";
 import type { RoleType, ThemePreference as DatabaseTheme } from "@prisma/client";
 
 import { selectWorkspaceRole, workspaceContent } from "../../src/lib/workspace";
-import { THEME_STORAGE_KEY, themeInitializationScript } from "../../src/lib/theme";
+import { THEME_CHANGE_EVENT, THEME_STORAGE_KEY, themeInitializationScript } from "../../src/lib/theme";
 import { AuthError } from "../../src/server/auth/errors";
 import type { AuthUser } from "../../src/server/auth/user";
 import { createWorkspaceService, PreferenceInputError } from "../../src/server/workspace/preferences";
@@ -93,19 +93,64 @@ test("role removal, no assigned roles, suspension, and missing authentication fa
   assert.equal((await roleless.service.save({ expectedUserId: roleless.user.id, theme: "dark" })).theme, "dark");
 });
 
-test("account theme wins over stale local storage before paint; visitors retain local preference", () => {
-  for (const [source, server, local, expected] of [
-    ["account", "dark", "light", "dark"], ["account", "system", "dark", "system"], ["local", "system", "light", "light"],
-  ]) {
-    const dataset = { themeSource: source, theme: server };
-    const storage = new Map([[THEME_STORAGE_KEY, local]]);
-    runInNewContext(themeInitializationScript, { document: { documentElement: { dataset } }, localStorage: { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) } });
-    assert.equal(dataset.theme, expected);
-    if (source === "account") assert.equal(storage.get(THEME_STORAGE_KEY), expected);
+function bootstrapTheme(themeSource: string, theme: string, matches: boolean, local?: string, blocked = false) {
+  const dataset = { themeSource, theme, themePreference: "" };
+  const events: string[] = [];
+  let listener: ((event: { matches: boolean }) => void) | undefined;
+  let storageReads = 0;
+  runInNewContext(themeInitializationScript, {
+    document: { documentElement: { dataset } },
+    localStorage: { getItem: (key: string) => {
+      storageReads++;
+      assert.equal(key, THEME_STORAGE_KEY);
+      if (blocked) throw new Error("Storage blocked");
+      return local;
+    } },
+    window: {
+      matchMedia(query: string) {
+        assert.equal(query, "(prefers-color-scheme: dark)");
+        return { matches, addEventListener: (event: string, callback: typeof listener) => {
+          assert.equal(event, "change");
+          listener = callback;
+        } };
+      },
+      dispatchEvent: (event: Event) => events.push(event.type),
+    },
+    Event,
+  });
+  return { dataset, events, storageReads, changeScheme: (matches: boolean) => listener?.({ matches }) };
+}
+
+test("theme bootstrap resolves both OS schemes and tracks changes for unset and legacy SYSTEM preferences", () => {
+  for (const dark of [false, true]) {
+    for (const [source, saved] of [["local", undefined], ["local", "system"], ["account", "dark"]] as const) {
+      const state = bootstrapTheme(source, "system", dark, saved);
+      assert.equal(state.dataset.theme, dark ? "dark" : "light");
+      assert.equal(state.dataset.themePreference, "system");
+      state.changeScheme(!dark);
+      assert.equal(state.dataset.theme, dark ? "light" : "dark");
+      assert.deepEqual(state.events, [THEME_CHANGE_EVENT]);
+    }
   }
-  const dataset = { themeSource: "account", theme: "dark" };
-  runInNewContext(themeInitializationScript, { document: { documentElement: { dataset } }, localStorage: { setItem: () => { throw new Error("blocked"); } } });
-  assert.equal(dataset.theme, "dark");
+  assert.equal(bootstrapTheme("local", "system", true, undefined, true).dataset.theme, "dark");
+});
+
+test("explicit choices beat OS changes and account bootstrap leaves visitor storage independent", () => {
+  for (const theme of ["light", "dark"]) {
+    const dark = theme === "dark";
+    const account = bootstrapTheme("account", theme, !dark, dark ? "light" : "dark");
+    const visitor = bootstrapTheme("local", "system", !dark, theme);
+    assert.equal(account.storageReads, 0);
+    assert.equal(visitor.storageReads, 1);
+    for (const state of [account, visitor]) {
+      assert.equal(state.dataset.theme, theme);
+      assert.equal(state.dataset.themePreference, theme);
+      state.changeScheme(dark);
+      state.changeScheme(!dark);
+      assert.equal(state.dataset.theme, theme);
+      assert.deepEqual(state.events, []);
+    }
+  }
 });
 
 test("preference HTTP handler enforces origin, authentication, schema, size, and generic errors", async () => {

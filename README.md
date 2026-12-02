@@ -2,7 +2,7 @@
 
 Real needs. Real code. Real experience.
 
-Step 1 provides a Next.js App Router shell, a Light / Dark / System theme selector,
+Step 1 provides a Next.js App Router shell, a Light / Dark theme selector,
 server environment validation, a Prisma singleton, and module boundaries.
 
 Use Node.js 22 or 24 LTS and npm. From the repository root:
@@ -46,12 +46,13 @@ ESLint 9 is pinned because the lint plugins bundled with the current Next.js
 configuration do not yet declare support for ESLint 10. npm reports ESLint 9's
 upstream deprecation; the installed dependency tree satisfies its peer ranges.
 
-Theme preference is stored under `civicspec-theme` in local storage. A static
-head script applies it before first paint; CSS tracks OS changes in System mode.
-The selector uses native radio semantics and keyboard navigation, preserves
-focus, and still works for the current page if local storage is blocked. With
-JavaScript disabled, the page follows the system theme. Typography uses the
-existing Inter/system sans token without fetching remote fonts.
+The Light / Dark control follows your device until you make a choice. Explicit
+visitor choices are stored under `civicspec-theme` in local storage. Signed-in
+choices follow the account across devices. A static head script resolves the
+theme before first paint. The selector uses native radio semantics and preserves
+focus. With JavaScript disabled, CSS applies the server-rendered account choice
+or follows the device. Typography uses the existing Inter/system sans token
+without fetching remote fonts.
 
 The engineering contract is currently supplied as lowercase `agents.md`.
 Authoritative planning documents are in `docs/planning/`.

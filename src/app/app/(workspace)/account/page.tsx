@@ -16,7 +16,7 @@ export default async function AccountPage() {
         <dl className="account-details"><div><dt>Name</dt><dd>{user.displayName}</dd></div><div><dt>Email</dt><dd>{user.email}</dd></div><div><dt>Authorized roles</dt><dd>{user.roles.map(role => roleNames[role]).sort().join(", ")}</dd></div></dl>
       </section>
       <section className="workspace-panel" aria-labelledby="appearance-heading">
-        <h2 id="appearance-heading">Appearance</h2><p>Your choice is saved with your account. System follows your device’s light or dark appearance.</p>
+        <h2 id="appearance-heading">Appearance</h2><p>Appearance follows your device until you choose Light or Dark. Your choice syncs across devices.</p>
         <ThemeToggle label="Account appearance" showStatus={false} />
       </section>
       <section className="workspace-panel" aria-labelledby="session-heading">

@@ -40,17 +40,18 @@ Responses include only theme, effective activeRole, and authorizedRoles; errors
 are generic and responses use Cache-Control: no-store.
 
 The root layout reads an authenticated account's theme before rendering HTML.
-Its head script applies that theme before the body appears and synchronizes the
-local theme key, overriding stale visitor settings. Visitors retain their local
-Light/Dark/System preference. With blocked storage, signed-in users still get
-their database theme from server-rendered HTML.
+Its head script resolves the active scheme before the body appears. New accounts
+and existing `SYSTEM` records follow the device live until the user chooses
+Light or Dark. Signed-in choices are saved to the account. Visitors keep their
+own local choice, including on a browser shared with a signed-in account.
 
 Theme changes apply locally immediately, then save through the preference
 endpoint without navigation, route refresh, cookie changes, or form resets.
 Writes are serialized so rapid changes persist in order. A failed final save
 restores the last confirmed appearance and announces the failure. Account changes
 cancel queued work; every mutation also checks its expected actor server-side.
-System mode continues to follow the OS through the existing semantic CSS tokens.
+The semantic CSS tokens also follow the OS when scripts are unavailable and the
+server has rendered an unset preference.
 
 The shell uses a 240px desktop sidebar at 1200px+, a native collapsible navigation
 menu below that, and a single column on phones. All new controls have 44px targets,

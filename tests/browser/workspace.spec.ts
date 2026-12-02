@@ -1,8 +1,9 @@
 import { createHmac, randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { PrismaClient, type UserPreference } from "@prisma/client";
 import { safetyReportPath } from "../../src/lib/governance";
+import { THEME_STORAGE_KEY } from "../../src/lib/theme";
 import { hashPassword } from "../../src/server/auth/password";
 
 const prisma = new PrismaClient();
@@ -63,16 +64,76 @@ async function postPreference(page: Page, payload: unknown) {
   }, payload);
 }
 
+async function captureThemeAtBody(page: Page) {
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      if (!document.body) return;
+      document.body.dataset.themeAtInsertion = document.documentElement.dataset.theme;
+      observer.disconnect();
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+}
+
+async function expectAppearance(group: Locator, choice: "Light" | "Dark") {
+  await expect(group.getByRole("radio")).toHaveCount(2);
+  await expect(group.getByRole("radio", { name: choice, exact: true })).toBeChecked();
+}
+
+test("visitors follow both OS schemes before hydration and can explicitly pin either appearance", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await captureThemeAtBody(page);
+  await page.goto("/");
+  const appearance = page.getByRole("banner").getByRole("group", { name: "Appearance" });
+  await expect(page.locator("body")).toHaveAttribute("data-theme-at-insertion", "dark");
+  await expectAppearance(appearance, "Dark");
+  expect(await page.evaluate(key => localStorage.getItem(key), THEME_STORAGE_KEY)).toBeNull();
+
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expectAppearance(appearance, "Light");
+  await page.reload();
+  await expect(page.locator("body")).toHaveAttribute("data-theme-at-insertion", "light");
+  await expectAppearance(appearance, "Light");
+
+  // The current OS choice can be pinned without first changing the palette.
+  await appearance.getByRole("radio", { name: "Light" }).press("Space");
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), THEME_STORAGE_KEY)).toBe("light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expectAppearance(appearance, "Light");
+  await page.reload();
+  await expect(page.locator("body")).toHaveAttribute("data-theme-at-insertion", "light");
+  await expectAppearance(appearance, "Light");
+  await appearance.getByRole("radio", { name: "Light" }).press("ArrowRight");
+  await expectAppearance(appearance, "Dark");
+  await expect(appearance.getByRole("radio", { name: "Dark" })).toBeFocused();
+  await expect(appearance.locator('label[data-theme-choice="dark"]')).toHaveCSS("outline-width", "3px");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.reload();
+  await expect(page.locator("body")).toHaveAttribute("data-theme-at-insertion", "dark");
+  await expectAppearance(appearance, "Dark");
+  expect(await page.evaluate(key => localStorage.getItem(key), THEME_STORAGE_KEY)).toBe("dark");
+});
+
 test("workspace/account routes require authentication and roleless accounts go to onboarding", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/app/account");
   await expect(page).toHaveURL(/\/auth\?returnTo=/);
   await page.goto("/auth?mode=register");
+  await page.evaluate(key => localStorage.setItem(key, "light"), THEME_STORAGE_KEY);
   await page.getByLabel("Name to use on CivicSpec").fill(participantName);
   await page.getByLabel("Email", { exact: true }).fill(emails[0]);
   await page.getByLabel("Password", { exact: true }).fill("Aa1!bcde");
   await page.getByRole("button", { name: "Create account", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/onboarding/);
   await expect(page.getByRole("banner").locator(".signed-in-indicator")).toHaveText(`Signed in as ${participantName}`);
+  const appearance = page.getByRole("banner").getByRole("group", { name: "Appearance" });
+  await expectAppearance(appearance, "Dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expectAppearance(appearance, "Light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expectAppearance(appearance, "Dark");
+  expect((await prisma.user.findUniqueOrThrow({ where: { email: emails[0] }, select: { preference: true } })).preference?.theme).toBe("SYSTEM");
   await page.getByRole("banner").getByRole("button", { name: "Sign out", exact: true }).click();
   await page.goto("/auth");
   await page.getByLabel("Email", { exact: true }).fill(emails[0]);
@@ -137,46 +198,66 @@ test("single-role seeded accounts show only their role and shared views omit con
   }
 });
 
-test("account themes save in PostgreSQL without resetting drafts, focus, URL, or session", async ({ page, context }) => {
+test("legacy SYSTEM follows the OS until an account choice saves across sessions without resetting drafts, focus, or route", async ({ page, context, browser, baseURL }) => {
+  const id = seedIds.get("admin")!;
+  await prisma.userPreference.update({ where: { userId: id }, data: { theme: "SYSTEM" } });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await captureThemeAtBody(page);
+  await page.goto("/");
+  await page.evaluate(key => localStorage.setItem(key, "light"), THEME_STORAGE_KEY);
   await signIn(page, "admin");
   await page.goto("/app/account?draft=retained");
+  const group = page.getByRole("group", { name: "Account appearance", exact: true });
+  const header = page.getByRole("banner").getByRole("group", { name: "Appearance", exact: true });
+  await expect(page.locator("body")).toHaveAttribute("data-theme-at-insertion", "dark");
+  await expectAppearance(group, "Dark");
+  await expectAppearance(header, "Dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expectAppearance(group, "Light");
+  await expectAppearance(header, "Light");
+  expect((await prisma.userPreference.findUniqueOrThrow({ where: { userId: id } })).theme).toBe("SYSTEM");
   const initialCookie = (await context.cookies()).find(cookie => cookie.name.includes("civicspec-session"))!.value;
   await page.locator("main").evaluate(main => {
     const input = document.createElement("input"); input.id = "unsaved-fixture"; input.value = "Unsaved draft remains";
     input.setAttribute("aria-label", "Unsaved test fixture"); main.append(input);
   });
-  const group = page.getByRole("group", { name: "Account appearance", exact: true });
-  for (const [theme, database] of [["Light", "LIGHT"], ["Dark", "DARK"], ["System", "SYSTEM"]] as const) {
+  for (const [theme, database] of [["Light", "LIGHT"], ["Dark", "DARK"]] as const) {
     const radio = group.getByRole("radio", { name: theme, exact: true });
     await radio.focus(); await page.keyboard.press("Space");
     await expect(page.getByText("Appearance saved.", { exact: true })).toBeVisible();
     await expect(radio).toBeFocused();
     await expect(page.locator("#unsaved-fixture")).toHaveValue("Unsaved draft remains");
     await expect(page).toHaveURL(/\/app\/account\?draft=retained$/);
-    expect((await prisma.userPreference.findUniqueOrThrow({ where: { userId: seedIds.get("admin")! } })).theme).toBe(database);
+    expect((await prisma.userPreference.findUniqueOrThrow({ where: { userId: id } })).theme).toBe(database);
     expect((await context.cookies()).find(cookie => cookie.name.includes("civicspec-session"))!.value).toBe(initialCookie);
   }
-  await group.getByRole("radio", { name: "Dark", exact: true }).check();
-  await expect(page.getByText("Appearance saved.", { exact: true })).toBeVisible();
-  // Contradict the server preference to ensure stale local data never wins on reload.
-  await page.evaluate(() => localStorage.setItem("civicspec-theme", "light"));
-  await page.addInitScript(() => {
-    new MutationObserver((_, observer) => {
-      if (document.body) { (window as unknown as { themeAtBody: string | undefined }).themeAtBody = document.documentElement.dataset.theme; observer.disconnect(); }
-    }).observe(document, { childList: true, subtree: true });
-  });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.emulateMedia({ colorScheme: "light" });
+  await expectAppearance(group, "Dark");
   await page.reload();
-  expect(await page.evaluate(() => (window as unknown as { themeAtBody: string }).themeAtBody)).toBe("dark");
-  expect(await page.evaluate(() => localStorage.getItem("civicspec-theme"))).toBe("dark");
-  await expect(group.getByRole("radio", { name: "Dark", exact: true })).toBeChecked();
+  await expect(page.locator("body")).toHaveAttribute("data-theme-at-insertion", "dark");
+  expect(await page.evaluate(key => localStorage.getItem(key), THEME_STORAGE_KEY)).toBe("light");
+  await expectAppearance(group, "Dark");
   expect((await postPreference(page, { expectedUserId: seedIds.get("owner")!, theme: "light" })).status).toBe(403);
+  const secondDevice = await browser.newContext({ baseURL, colorScheme: "light" });
+  try {
+    const secondPage = await secondDevice.newPage();
+    await captureThemeAtBody(secondPage);
+    await signIn(secondPage, "admin");
+    await secondPage.goto("/app/account");
+    await expect(secondPage.locator("body")).toHaveAttribute("data-theme-at-insertion", "dark");
+    await expectAppearance(secondPage.getByRole("group", { name: "Account appearance" }), "Dark");
+  } finally {
+    await secondDevice.close();
+  }
   await signOut(page);
+  await expectAppearance(page.getByRole("banner").getByRole("group", { name: "Appearance" }), "Light");
 });
 
 test("failed theme persistence restores the saved preference without navigation", async ({ page }) => {
   await signIn(page, "admin"); await page.goto("/app/account");
   const group = page.getByRole("group", { name: "Account appearance", exact: true });
-  await group.getByRole("radio", { name: "Light", exact: true }).check();
+  await group.getByRole("radio", { name: "Light", exact: true }).click();
   await expect(page.getByText("Appearance saved.", { exact: true })).toBeVisible();
   await page.route("**/api/workspace/preferences", route => route.fulfill({ status: 503, json: { error: "Unavailable" } }));
   await group.getByRole("radio", { name: "Dark", exact: true }).check();
@@ -193,8 +274,7 @@ test("workspace/account reflow, keyboard navigation, and Light/Dark accessibilit
     await page.goto(path);
     for (const theme of ["Light", "Dark"]) {
       const group = page.locator(".workspace-header").getByRole("group", { name: "Appearance", exact: true });
-      await group.getByRole("radio", { name: theme, exact: true }).check();
-      // Selecting an already-active radio needs no write; the account value is authoritative.
+      await group.getByRole("radio", { name: theme, exact: true }).click();
       await expect.poll(async () => (await prisma.userPreference.findUniqueOrThrow({ where: { userId: seedIds.get("admin")! } })).theme).toBe(theme.toUpperCase());
       for (const width of [320, 768, 1440]) {
         await page.setViewportSize({ width, height: 1000 });
@@ -245,7 +325,7 @@ test("public and workspace headers show only the display name and reflow with lo
     await expect(header.locator(".signed-in-indicator")).toHaveText(`Signed in as ${participantName}`);
     await expect(header).not.toContainText(longNameEmail);
     for (const theme of ["Light", "Dark"]) {
-      await header.getByRole("radio", { name: theme, exact: true }).check();
+      await header.getByRole("radio", { name: theme, exact: true }).click();
       await expect(page.getByText("Appearance saved.", { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       for (const control of await header.locator("a, button, select, .theme-choice").all()) {
