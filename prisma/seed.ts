@@ -470,10 +470,9 @@ async function seed() {
       },
     });
 
-    await tx.auditEvent.upsert({
-      where: { id: id("initialization_audit") },
-      update: {},
-      create: {
+    await tx.auditEvent.createMany({
+      skipDuplicates: true,
+      data: {
         id: id("initialization_audit"),
         actorId: adminId,
         action: "SYNTHETIC_SEED_INITIALIZED",

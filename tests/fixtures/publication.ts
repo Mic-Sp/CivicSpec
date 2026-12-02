@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { PrismaClient, type RoleType } from "@prisma/client";
-import { createPublicationService, immutablePublicationActions } from "../../src/server/publication/service";
+import { createPublicationService } from "../../src/server/publication/service";
 import type { RepositoryProof, RepositoryVerifier } from "../../src/server/github/publication-verifier";
 import type { ChildInput } from "../../src/server/publication/validation";
 
@@ -42,11 +42,8 @@ export async function publicationFixture(db: PrismaClient, passwordHash?: string
     licenseSpdx: "MIT", maintenanceOwner: "The intake coordinator", deploymentPlan: "Document a local setup and an approved host.", handoffTerms: "Transfer documentation; responsibility ends at completion without an added defect window.",
   }; }
   const version = async (id: string) => (await db.project.findUniqueOrThrow({ where: { id } })).version;
-  const children = async () => db.project.findMany({ where: { submissionId }, select: { id: true } });
   async function cleanup() {
-    const ids = (await children()).map(row => row.id);
-    await db.auditEvent.deleteMany({ where: { entityId: { in: [...ids, submissionId] }, action: { notIn: immutablePublicationActions } } });
-    // Publication ledger events intentionally survive deletion of synthetic entities; actor FK anonymization is permitted.
+    // Audit events preserve historical IDs after synthetic entities are removed.
     await db.project.deleteMany({ where: { submissionId } });
     await db.problemSubmission.delete({ where: { id: submissionId } });
     await db.organization.delete({ where: { id: organizationId } });

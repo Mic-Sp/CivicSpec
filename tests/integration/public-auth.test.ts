@@ -162,7 +162,6 @@ test("public auth and onboarding database security", async (context) => {
     // audit receipts are append-only and are never updated/deleted by the flow.
     const users = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
     const ids = users.map(user => user.id);
-    await prisma.auditEvent.deleteMany({ where: { entityId: { in: ids }, action: "PARTICIPATION_TERMS_ACCEPTED" } });
     await prisma.user.deleteMany({ where: { id: { in: ids } } });
     await prisma.authRateLimit.deleteMany({ where: { key: rateKey(rateIdentity) } });
     await prisma.$disconnect();

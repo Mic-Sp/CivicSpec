@@ -48,7 +48,6 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await db.auditEvent.deleteMany({ where: { entityId: { in: [org, pending, commercial, submissionId, escalated, accessibilityRequest] } } });
   await db.problemSubmission.deleteMany({ where: { id: { in: [submissionId, escalated, accessibilityRequest] } } });
   await db.organization.deleteMany({ where: { id: { in: [org, pending, commercial] } } });
   await db.user.deleteMany({ where: { id: ownerId } });

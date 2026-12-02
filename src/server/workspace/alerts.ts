@@ -8,6 +8,7 @@ import { AuthError } from "@/server/auth/errors";
 import { authUserSelect, projectAuthUser, type AuthUser } from "@/server/auth/user";
 import { acceptancePath, reviewDeliveryPath } from "@/lib/acceptance";
 import { builderDeliveryPath } from "@/lib/builder";
+import { adminAuditPath } from "@/lib/governance";
 import { acceptanceScope, reviewReady, submittedAssignment, technicalScope } from "@/server/acceptance/policy";
 
 // Live blockers cannot be dismissed. Explicit projections never join confidential builder records.
@@ -77,7 +78,7 @@ export function createAlertService(db: PrismaClient, resolveUser: () => Promise<
           const [grants, count] = await Promise.all([
             tx.repositoryAccessGrant.findMany({
               where, orderBy: { id: "asc" }, take: 20, select: { id: true, repository: {
-                select: { project: { select: { opaqueSlug: true, submissionId: true } } },
+                select: { project: { select: { opaqueSlug: true } } },
               } },
             }),
             tx.repositoryAccessGrant.count({ where }),
@@ -85,7 +86,7 @@ export function createAlertService(db: PrismaClient, resolveUser: () => Promise<
           for (const { id, repository: { project } } of grants) items.push({
             id: `repo-revoke:${id}`, role: "ADMIN", title: `Repository access cleanup for ${project.opaqueSlug}`,
             preview: "Reassignment is blocked until GitHub access revocation is verified.",
-            href: `/app/review/${encodeURIComponent(project.submissionId)}`, action: "Open project review",
+            href: `${adminAuditPath}#repository-cleanup`, action: "Review repository access",
           });
           total += count;
         }

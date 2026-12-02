@@ -99,7 +99,7 @@ export function createAcceptanceService(db: PrismaClient, resolveUser: () => Pro
   async function audit(tx: Prisma.TransactionClient, current: Awaited<ReturnType<typeof readCurrent>>, actorId: string, action: string) {
     await tx.auditEvent.create({ data: {
       actorId, action, entityType: "ProjectAssignment", entityId: current.assignment.id,
-      metadata: { specVersion: current.spec.versionNumber, headSha: current.pull.headSha },
+      metadata: { projectId: current.row.id, specVersion: current.spec.versionNumber, headSha: current.pull.headSha },
     } });
   }
 
@@ -251,7 +251,7 @@ export function createAcceptanceService(db: PrismaClient, resolveUser: () => Pro
         return { assignmentId: current.assignment.id, synthetic };
       });
       if (typeof completion === "string") return completion;
-      if (!completion.synthetic) await delivery.reconcileRelease(completion.assignmentId, true).catch(() => false);
+      if (!completion.synthetic) await delivery.reconcileRelease(completion.assignmentId, "owner").catch(() => false);
       return "COMPLETED";
     },
   };

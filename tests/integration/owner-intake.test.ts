@@ -130,7 +130,6 @@ test("owner intake eligibility, isolation, and atomic recording in PostgreSQL", 
     await prisma.project.deleteMany({ where: { submissionId: { in: submissions.map(record => record.id) } } });
     await prisma.problemSubmission.deleteMany({ where: { ownerId: { in: ids } } });
     await prisma.organization.deleteMany({ where: { id: { in: organizationIds } } });
-    await prisma.auditEvent.deleteMany({ where: { actorId: { in: ids } } });
     await prisma.user.deleteMany({ where: { id: { in: ids } } });
     await prisma.$disconnect();
   }

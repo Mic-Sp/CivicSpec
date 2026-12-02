@@ -157,7 +157,6 @@ test("intake review and parent specification revisions in PostgreSQL", async con
       assert.equal(await prisma.specification.count({ where: { submissionId: id } }), 2);
     });
   } finally {
-    await prisma.auditEvent.deleteMany({ where: { entityId: { in: [...submissions, ...organizations] } } });
     await prisma.problemSubmission.deleteMany({ where: { id: { in: submissions } } });
     await prisma.organization.deleteMany({ where: { id: { in: organizations } } });
     await prisma.repositoryTemplate.deleteMany({ where: { id: templateId } });

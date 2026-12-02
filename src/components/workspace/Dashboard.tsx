@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { CheckCircle2, Clock3, ListChecks } from "lucide-react";
 import { useWorkspace } from "./WorkspaceShell";
+import { adminAuditPath } from "@/lib/governance";
 import { roleNames, workspaceContent } from "@/lib/workspace";
 
 const workspaceNextLinks = {
   PROBLEM_OWNER: { href: "/app/owner/eligibility", label: "Review owner eligibility" },
   DEVELOPER: { href: "/app/builder", label: "Review builder readiness" },
   REVIEWER: { href: "/app/account", label: "Review account settings" },
-  ADMIN: { href: "/app/account", label: "Review account settings" },
+  ADMIN: { href: adminAuditPath, label: "Review audit and governance" },
 } as const;
 
 export function Dashboard() {

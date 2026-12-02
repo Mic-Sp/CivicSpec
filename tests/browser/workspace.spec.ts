@@ -2,10 +2,13 @@ import { createHmac, randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { PrismaClient, type UserPreference } from "@prisma/client";
+import { safetyReportPath } from "../../src/lib/governance";
+import { hashPassword } from "../../src/server/auth/password";
 
 const prisma = new PrismaClient();
 const run = `workspace_browser_${randomUUID()}`;
-const emails = [`${run}@civicspec.local`];
+const longNameEmail = `${run}_long_name@civicspec.local`;
+const emails = [`${run}@civicspec.local`, longNameEmail];
 const participantName = `Synthetic ${"Participant".repeat(7)}`.slice(0, 80);
 const seedLocals = ["admin", "owner", "reviewer", "builder-open", "builder-priority", "builder-partner"];
 const snapshots = new Map<string, UserPreference | null>();
@@ -23,7 +26,6 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   const owned = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
   for (const user of owned) userIds.add(user.id);
-  await prisma.auditEvent.deleteMany({ where: { entityId: { in: owned.map(user => user.id) }, action: "PARTICIPATION_TERMS_ACCEPTED" } });
   await prisma.user.deleteMany({ where: { id: { in: owned.map(user => user.id) } } });
   // Restore only the synthetic seed preferences exercised by this suite.
   for (const [userId, preference] of snapshots) {
@@ -119,8 +121,10 @@ test("single-role seeded accounts show only their role and shared views omit con
     expect(content).not.toMatch(/MISSION_PRIORITY|PARTNER_PRIORITY|priority eligibility|partner referral|justice.impacted|Example Community Food Pantry|Synthetic Workforce Partner/i);
     const id = seedIds.get(local)!;
     expect((await postPreference(page, { expectedUserId: id, activeRole: "ADMIN" })).status).toBe(403);
-    const available = local === "owner" ? ["/app", "/app/account", "/app/owner/eligibility", "/app/submissions", "/app/submissions/new", "/app/owner/projects"]
-      : local === "reviewer" ? ["/app", "/app/account", "/app/review", "/app/review/deliveries"] : ["/app", "/app/account", "/app/builder", "/app/builder/calibration", "/app/builder/projects", "/app/builder/active", "/app/builder/contributions"];
+    const common = ["/app", "/app/account", safetyReportPath];
+    const available = local === "owner" ? [...common, "/app/owner/eligibility", "/app/submissions", "/app/submissions/new", "/app/owner/projects"]
+      : local === "reviewer" ? [...common, "/app/review", "/app/review/deliveries"]
+        : [...common, "/app/builder", "/app/builder/calibration", "/app/builder/projects", "/app/builder/active", "/app/builder/contributions"];
     for (const href of await page.locator('.workspace-sidebar a[href^="/app"], .workspace-header a[href^="/app"], .dashboard .status-card a[href^="/app"]').evaluateAll(links => links.map(link => link.getAttribute("href")))) expect(available).toContain(href);
     const actions = await page.locator('#workspace-alerts a').evaluateAll(links => links.map(link => link.getAttribute("href")));
     if (local.startsWith("builder-")) expect(actions).toEqual([]);
@@ -225,8 +229,12 @@ test("public entry recognizes authentication and opens the workspace directly", 
 });
 
 test("public and workspace headers show only the display name and reflow with long names", async ({ page }) => {
+  await prisma.user.create({ data: {
+    email: longNameEmail, displayName: participantName, passwordHash: await hashPassword("Aa1!bcde"),
+    roles: { create: { role: "DEVELOPER" } },
+  } });
   await page.goto("/auth");
-  await page.getByLabel("Email", { exact: true }).fill(emails[0]);
+  await page.getByLabel("Email", { exact: true }).fill(longNameEmail);
   await page.getByLabel("Password", { exact: true }).fill("Aa1!bcde");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
@@ -235,7 +243,7 @@ test("public and workspace headers show only the display name and reflow with lo
     await page.goto(path);
     const header = page.getByRole("banner");
     await expect(header.locator(".signed-in-indicator")).toHaveText(`Signed in as ${participantName}`);
-    await expect(header).not.toContainText(emails[0]);
+    await expect(header).not.toContainText(longNameEmail);
     for (const theme of ["Light", "Dark"]) {
       await header.getByRole("radio", { name: theme, exact: true }).check();
       await expect(page.getByText("Appearance saved.", { exact: true })).toBeVisible();

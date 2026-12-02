@@ -162,7 +162,6 @@ test("Builder readiness and calibration in PostgreSQL", async context => {
   } finally {
     await db.projectAssignment.deleteMany({ where: { developerId: userId } });
     await db.project.deleteMany({ where: { id: `${prefix}_project` } });
-    await db.auditEvent.deleteMany({ where: { actorId: { in: [userId, otherId, ownerId] } } });
     await db.user.deleteMany({ where: { id: { in: [userId, otherId, ownerId] } } });
     await db.$disconnect();
   }

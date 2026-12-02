@@ -40,7 +40,6 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await db.projectAssignment.deleteMany({ where: { developerId: { in: testUsers } } });
-  await db.auditEvent.deleteMany({ where: { actorId: { in: testUsers } } });
   await db.user.deleteMany({ where: { id: { in: testUsers } } });
   const keys = [
     ["sign-in-global", "global"],

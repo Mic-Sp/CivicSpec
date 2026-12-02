@@ -3,12 +3,13 @@
 import { createContext, useContext, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CodeXml, House, Menu, Settings, Clock3, CheckCircle2 } from "lucide-react";
+import { CodeXml, House, Menu, Settings, Clock3, CheckCircle2, Flag } from "lucide-react";
 import type { RoleType } from "@prisma/client";
 
 import { signOutAction } from "@/app/auth/actions";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { SignedInIndicator } from "@/components/SignedInIndicator";
+import { safetyReportPath } from "@/lib/governance";
 import { roleNames, workspaceContent, workspaceRoles } from "@/lib/workspace";
 import type { AuthUser } from "@/server/auth/user";
 
@@ -29,6 +30,7 @@ function WorkspaceNavigation({ role }: { role: RoleType }) {
       <ul className="workspace-nav-list">
         <li><Link href="/app" aria-current={path === "/app" ? "page" : undefined}><House size={20} aria-hidden="true" />Dashboard</Link></li>
         <li><Link href="/app/account" aria-current={path === "/app/account" ? "page" : undefined}><Settings size={20} aria-hidden="true" />Account settings</Link></li>
+        <li><Link href={safetyReportPath} aria-current={path === safetyReportPath ? "page" : undefined}><Flag size={20} aria-hidden="true" />Report a concern</Link></li>
       </ul>
       <h2 className="nav-role-heading">For {roleNames[role].toLowerCase()}s</h2>
       <ul className="workspace-nav-list planned-navigation">

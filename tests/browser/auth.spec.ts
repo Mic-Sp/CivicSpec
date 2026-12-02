@@ -16,7 +16,6 @@ test.afterAll(async () => {
   const users = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
   const ids = users.map(user => user.id);
   // Isolated browser-test fixture teardown only; production audit writes are append-only.
-  await prisma.auditEvent.deleteMany({ where: { entityId: { in: ids }, action: "PARTICIPATION_TERMS_ACCEPTED" } });
   await prisma.user.deleteMany({ where: { id: { in: ids } } });
   const secret = process.env.CIVICSPEC_BROWSER_AUTH_SECRET!;
   const keys = [

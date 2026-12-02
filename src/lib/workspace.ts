@@ -1,6 +1,7 @@
 import type { RoleType } from "@prisma/client";
 import { builderDeliveryPath, builderProjectsPath } from "./builder";
 import { contributionsPath, verificationQueuePath } from "./acceptance";
+import { adminAuditPath, adminReportsPath, adminUsersPath } from "./governance";
 
 export const workspaceRoles: readonly RoleType[] = ["ADMIN", "REVIEWER", "PROBLEM_OWNER", "DEVELOPER"];
 export const roleNames: Record<RoleType, string> = { ADMIN: "Administrator", REVIEWER: "Reviewer", PROBLEM_OWNER: "Problem owner", DEVELOPER: "Builder" };
@@ -28,7 +29,7 @@ export const workspaceContent: Record<RoleType, { title: string; introduction: s
   },
   ADMIN: {
     title: "Administrator dashboard", introduction: "A place to support safe, accountable pilot operations.",
-    next: "Review your account details. Operational tools will become available as pilot workflows are introduced.",
-    sections: [{ name: "Specification queue", description: "Oversee intake reviews and eligibility decisions.", href: "/app/review" }, { name: "Implementation queue", description: "Verify submitted revisions against the approved scope.", href: verificationQueuePath }, { name: "Operations", description: "Follow pilot operations and readiness." }, { name: "People and roles", description: "Manage authorized participation through reviewed processes." }, { name: "Audit", description: "Inspect consequential actions and their recorded rationale." }],
+    next: "Review access changes, safety reports, and repository governance for the pilot.",
+    sections: [{ name: "Specification queue", description: "Oversee intake reviews and eligibility decisions.", href: "/app/review" }, { name: "Implementation queue", description: "Verify submitted revisions against the approved scope.", href: verificationQueuePath }, { name: "People and roles", description: "Manage platform roles and confidential eligibility.", href: adminUsersPath }, { name: "Audit and governance", description: "Review consequential events and repository access cleanup.", href: adminAuditPath }, { name: "Safety reports", description: "Review private reports of unsafe work, exploitation, or misconduct.", href: adminReportsPath }],
   },
 };

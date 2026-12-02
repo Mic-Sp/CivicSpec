@@ -189,19 +189,20 @@ export function createDeliveryService(db: PrismaClient, resolveUser: () => Promi
       });
     },
 
-    async reconcileRelease(assignmentId: string, onCompletion = false) {
-      const user = onCompletion ? await resolveUser() : await developer();
-      if (!user || (onCompletion && !user.roles.includes("PROBLEM_OWNER"))) throw new AuthError(403);
+    async reconcileRelease(assignmentId: string, mode: "builder" | "owner" | "admin" = "builder") {
+      const role = ({ builder: "DEVELOPER", owner: "PROBLEM_OWNER", admin: "ADMIN" } as const)[mode];
+      const user = await resolveUser();
+      if (!user || !user.roles.includes(role)) throw new AuthError(user ? 403 : 401);
       return db.$transaction(async tx => {
         await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
-        const role = onCompletion ? "PROBLEM_OWNER" : "DEVELOPER";
         if (!await tx.user.findFirst({ where: { id: user.id, isSuspended: false, roles: { some: { role } } }, select: { id: true } })) {
           throw new AuthError(403);
         }
         const where: Prisma.ProjectAssignmentWhereInput = {
           id: assignmentId, identityUnlocked: false,
-          ...(onCompletion ? { status: "COMPLETED", project: { state: "COMPLETED", submission: ownerSubmissionScope(user.id) } }
-            : { developerId: user.id, status: { in: ["WITHDRAWN", "COMPLETED"] } }),
+          status: mode === "owner" ? "COMPLETED" : { in: ["WITHDRAWN", "COMPLETED"] },
+          ...(mode === "owner" ? { project: { state: "COMPLETED", submission: ownerSubmissionScope(user.id) } }
+            : mode === "builder" ? { developerId: user.id } : {}),
         };
         if (!await tx.projectAssignment.findFirst({ where, select: { id: true } })) return false;
         await tx.$queryRaw`SELECT id FROM "ProjectAssignment" WHERE id = ${assignmentId} FOR UPDATE`;
@@ -221,6 +222,7 @@ export function createDeliveryService(db: PrismaClient, resolveUser: () => Promi
         } catch {
           if (grant.status !== "FAILED_RECONCILIATION") await tx.auditEvent.create({ data: {
             actorId: user.id, entityType: "ProjectAssignment", entityId: row.id, action: "DELIVERY_REVOKE_REQUIRES_RECONCILIATION",
+            metadata: { projectId: row.projectId },
           } });
           await tx.repositoryAccessGrant.update({ where: { id: grant.id }, data: { status: "FAILED_RECONCILIATION" } });
           return false;
@@ -241,6 +243,7 @@ export function createDeliveryService(db: PrismaClient, resolveUser: () => Promi
         });
         await tx.auditEvent.create({ data: {
           actorId: user.id, entityType: "ProjectAssignment", entityId: row.id, action: "DELIVERY_REPOSITORY_REVOKED",
+          metadata: { projectId: row.projectId },
         } });
         return true;
       }, { timeout: 45000 });

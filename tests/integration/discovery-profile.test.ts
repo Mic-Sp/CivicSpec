@@ -127,7 +127,6 @@ test("profile and generation persistence in PostgreSQL", async context => {
       assert.equal((await service.read(id)).state, "DRAFT");
     });
   } finally {
-    await prisma.auditEvent.deleteMany({ where: { entityId: id } });
     await prisma.problemSubmission.deleteMany({ where: { id } });
     await prisma.organization.deleteMany({ where: { id: organizationId } });
     await prisma.user.deleteMany({ where: { id: { in: [owner, other] } } });

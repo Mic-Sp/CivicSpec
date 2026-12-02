@@ -132,7 +132,6 @@ test("live actionable alerts and immutable clarification responses in PostgreSQL
       await assert.rejects(alerts(owner).read());
     });
   } finally {
-    await db.auditEvent.deleteMany({ where: { entityId: { in: [...submissions, org, needsInfo, pending] } } });
     await db.problemSubmission.deleteMany({ where: { id: { in: submissions } } });
     await db.organization.deleteMany({ where: { id: { in: [org, needsInfo, pending] } } });
     await db.user.deleteMany({ where: { id: { in: users } } });
@@ -197,7 +196,6 @@ test("organization members and direct owners share one actionable scope, with ac
     await assert.rejects(createProfileService(db, resolve(member)).read(shared));
     await assert.rejects(interview.change(shared, { requestId: randomUUID(), revision: result.revision, mode: before.mode, step: before.step }));
   } finally {
-    await db.auditEvent.deleteMany({ where: { entityId: { in: ids } } });
     await db.problemSubmission.deleteMany({ where: { id: { in: ids } } });
     await db.organization.deleteMany({ where: { id: { in: [organizationId, externalOrg] } } });
     await db.user.deleteMany({ where: { id: { in: users } } });

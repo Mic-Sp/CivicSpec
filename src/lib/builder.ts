@@ -16,3 +16,4 @@ export type BuilderFormState = { status: "idle" | "error" | "success"; message: 
 export const activeAssignmentStatuses = ["ACTIVE", "IN_PROGRESS", "SUBMITTED_FOR_VERIFICATION"];
 export const builderProjectsPath = "/app/builder/projects";
 export const builderDeliveryPath = "/app/builder/active";
+export const builderContextPath = `${builderDeliveryPath}/context`;

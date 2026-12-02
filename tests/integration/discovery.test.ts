@@ -132,7 +132,6 @@ test("dual-mode discovery transactions in PostgreSQL", async context => {
       await assert.rejects(service.change(submissionId, change(draft)), AuthError);
     });
   } finally {
-    await prisma.auditEvent.deleteMany({ where: { actorId: { in: ids } } });
     await prisma.problemSubmission.deleteMany({ where: { id: { in: submissionIds } } });
     await prisma.organization.deleteMany({ where: { id: organizationId } });
     await prisma.user.deleteMany({ where: { id: { in: ids } } });

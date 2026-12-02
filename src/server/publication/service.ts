@@ -13,7 +13,6 @@ import { anonymousSchema, childSchema, publishSchema, readinessKeys, signoffSche
 
 export class PublicationError extends Error {}
 export class PublicationUnavailable extends Error { constructor() { super("Project review unavailable."); } }
-export const immutablePublicationActions = ["SPECIFICATION_APPROVED", "PROJECT_READINESS_SIGNED_OFF", "PROJECT_PUBLISHED", "PROJECT_OWNER_CONFIRMED"];
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const requirementInclude = { sources: { orderBy: { sourceRecordId: "asc" as const }, include: { sourceRecord: { select: { id: true, submissionId: true, authorRole: true, isRedacted: true, supersededById: true } } } }, derivedFrom: { select: { specificationId: true, statement: true } } } as const;
 const specInclude = { requirements: { orderBy: { code: "asc" as const }, include: requirementInclude } };

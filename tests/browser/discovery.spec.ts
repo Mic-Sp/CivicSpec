@@ -31,7 +31,6 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await prisma.auditEvent.deleteMany({ where: { actorId: { in: ids } } });
   await prisma.problemSubmission.deleteMany({ where: { id: submissionId } });
   await prisma.organization.deleteMany({ where: { id: organizationId } });
   await prisma.user.deleteMany({ where: { id: { in: ids } } });

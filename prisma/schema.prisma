@@ -161,7 +161,7 @@ model User {
   acceptances            AcceptanceRecord[]
   contributions          ContributionRecord[]
   supporterLinks         SupporterLink[]
-  auditEvents            AuditEvent[]            @relation("AuditActor")
+  safetyReports          SafetyReport[]
 }
 
 // Opaque session token hashes only. Roles and suspension are resolved from User.
@@ -250,9 +250,12 @@ model PartnerReferral {
   verifiedById    String?
   verifiedAt      DateTime?
   createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
 
   user       User  @relation("ReferredBuilder", fields: [userId], references: [id], onDelete: Cascade)
   verifiedBy User? @relation("VerifiedByAdmin", fields: [verifiedById], references: [id])
+
+  @@index([userId])
 }
 
 // Synthetic PR readiness gate for independent builders (FR-139, FR-140)
@@ -822,7 +825,7 @@ model ProcessedWebhookEvent {
 
 model AuditEvent {
   id         String   @id @default(cuid())
-  actorId    String?
+  actorId    String?  // Historical opaque ID preserved independently of the account.
   action     String   // e.g., "IDENTITY_DISCLOSED", "PRIORITY_GRANTED", "REPO_ACCESS_REVOKED"
   entityType String
   entityId   String
@@ -830,8 +833,34 @@ model AuditEvent {
   metadata   Json?    // Never stores secrets, raw credentials, or confidential records
   createdAt  DateTime @default(now())
 
-  actor User? @relation("AuditActor", fields: [actorId], references: [id])
-
   @@index([entityType, entityId])
-  @@index([createdAt])
+  @@index([createdAt, id])
+  @@index([actorId, createdAt, id])
+  @@index([action, createdAt, id])
+}
+
+enum SafetyReportCategory {
+  UNSAFE_WORK
+  EXPLOITATION
+  MISCONDUCT
+}
+
+enum SafetyReportStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+}
+
+model SafetyReport {
+  id         String               @id @default(cuid())
+  reporterId String?
+  category   SafetyReportCategory
+  details    String
+  status     SafetyReportStatus   @default(OPEN)
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+
+  reporter User? @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
 }

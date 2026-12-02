@@ -13,7 +13,6 @@ const [org, submissionId, templateId, sourceId] = Array.from({ length: 4 }, () =
 const email = (id: string) => `publish-browser-${id}@civicspec.local`;
 const password = "CivicSpecPilot123!";
 const path = `/app/review/${submissionId}`;
-const immutable = ["SPECIFICATION_APPROVED", "PROJECT_READINESS_SIGNED_OFF", "PROJECT_PUBLISHED", "PROJECT_OWNER_CONFIRMED"];
 let requirementId = "";
 let publishedId = "";
 test.beforeAll(async () => {
@@ -31,8 +30,6 @@ test.beforeAll(async () => {
   requirementId = spec.requirements[0].id;
 });
 test.afterAll(async () => {
-  const projects = await db.project.findMany({ where: { submissionId }, select: { id: true } });
-  await db.auditEvent.deleteMany({ where: { entityId: { in: [submissionId, ...projects.map(row => row.id)] }, action: { notIn: immutable } } });
   await db.project.deleteMany({ where: { submissionId } }); await db.problemSubmission.delete({ where: { id: submissionId } });
   await db.organization.delete({ where: { id: org } }); await db.repositoryTemplate.delete({ where: { id: templateId } });
   await db.user.deleteMany({ where: { id: { in: users } } });

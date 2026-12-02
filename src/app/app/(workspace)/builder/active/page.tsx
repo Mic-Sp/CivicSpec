@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DeliveryForm, RefreshDelivery } from "@/components/builder/DeliveryForm";
 import { ReadinessStatus } from "@/components/builder/ReadinessStatus";
-import { builderDeliveryPath, builderProjectsPath } from "@/lib/builder";
+import { builderContextPath, builderDeliveryPath, builderProjectsPath } from "@/lib/builder";
 import { requireBuilderPage } from "@/server/builder/request";
 import { builderDelivery } from "@/server/github/delivery-request";
 import { deliveryAction } from "./actions";
@@ -23,7 +23,10 @@ export default async function ActiveDeliveryPage() {
       <section className="workspace-panel builder-summary" aria-labelledby="delivery-assignment">
         <h2 id="delivery-assignment">{delivery.title}</h2>
         <p>{delivery.slug}{delivery.specificationVersion ? ` · Specification version ${delivery.specificationVersion}` : ""}</p>
-        <Link className="secondary-button" href={`${builderProjectsPath}/${delivery.slug}`}>Manage claim</Link>
+        <div className="governance-actions">
+          <Link className="secondary-button" href={`${builderProjectsPath}/${delivery.slug}`}>Manage claim</Link>
+          {delivery.specificationVersion && <Link className="secondary-button" href={builderContextPath} prefetch={false}>Open approved project context</Link>}
+        </div>
       </section>
       {delivery.changeFeedback && <section className="workspace-panel" aria-labelledby="delivery-revision">
         <h2 id="delivery-revision">Changes requested</h2>

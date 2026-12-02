@@ -1,16 +1,16 @@
 import "server-only";
 
-import { Prisma, type PrismaClient, type ProjectState } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { activeAssignmentStatuses } from "@/lib/builder";
 import { AuthError } from "@/server/auth/errors";
 import type { AuthUser } from "@/server/auth/user";
 import { readBuilder } from "@/server/builder/service";
 import { publicProjectDto, publicProjectSelect } from "@/server/catalog/service";
+import { releaseAssignment } from "./release";
 import { builderRoutingTier, isProjectSlug, openClaimWindow } from "./access";
 
-export class ClaimUnavailable extends Error {
-  constructor() { super("This opportunity is no longer available to claim."); }
-}
+import { ClaimUnavailable } from "./errors";
+export { ClaimUnavailable } from "./errors";
 
 const active = { in: activeAssignmentStatuses };
 const approvedSpecification = { isActiveApproved: true, ownerConfirmedAt: { not: null }, techApprovedAt: { not: null } } as const;
@@ -44,8 +44,6 @@ function assignmentDto(row: Prisma.ProjectAssignmentGetPayload<{ select: typeof 
     repositoryReady: row.accessGrant?.status === "ACTIVE_VERIFIED",
   };
 }
-
-const reopenableStates = new Set<ProjectState>(["ASSIGNED", "IN_PROGRESS", "TECHNICAL_REVIEW", "CHANGES_REQUESTED", "STAKEHOLDER_ACCEPTANCE"]);
 
 export function createClaimService(db: PrismaClient, resolveUser: () => Promise<AuthUser | null>, options: {
   allowLocalSandbox?: boolean;
@@ -194,7 +192,7 @@ export function createClaimService(db: PrismaClient, resolveUser: () => Promise<
           projectId: entry.projectId, userId, assignmentId: assignment.id, githubUsername: handle, permission: "pull", status: "PENDING_GRANT",
         } });
         await tx.auditEvent.createMany({ data: ["PROJECT_CLAIMED", "IDENTITY_DISCLOSED"].map(action => ({
-          actorId: userId, action, entityType: "ProjectAssignment", entityId: assignment.id, metadata: { specificationVersion },
+          actorId: userId, action, entityType: "ProjectAssignment", entityId: assignment.id, metadata: { projectId: entry.projectId, specificationVersion },
         })) });
       });
     },
@@ -202,62 +200,7 @@ export function createClaimService(db: PrismaClient, resolveUser: () => Promise<
     async release(slug: unknown, assignmentId: unknown) {
       return mutate(async (tx, userId) => {
         if (!isProjectSlug(slug) || typeof assignmentId !== "string" || assignmentId.length > 100) throw new ClaimUnavailable();
-        const assignment = await tx.projectAssignment.findFirst({
-          where: { id: assignmentId, developerId: userId, status: active, project: { opaqueSlug: slug } },
-          select: { projectId: true, project: { select: { state: true, version: true } } },
-        });
-        if (!assignment) throw new ClaimUnavailable();
-        const at = now();
-        const revoked = await tx.projectAssignment.updateMany({
-          where: { id: assignmentId, developerId: userId, status: active },
-          data: { status: "WITHDRAWN", identityUnlocked: false, withdrawnAt: at },
-        });
-        if (revoked.count !== 1) throw new ClaimUnavailable();
-
-        // Only cancel queued, ungranted work. A future grant executor must reserve
-        // the work before making a GitHub request so withdrawal can see it in flight.
-        await tx.repositoryAccessGrant.updateMany({
-          where: {
-            assignmentId, status: { in: ["NOT_GRANTED", "PENDING_GRANT"] }, grantedAt: null, lastError: null, readGrantStartedAt: null,
-          },
-          data: { status: "REVOKED", revokedAt: at },
-        });
-        await tx.repositoryAccessGrant.updateMany({
-          where: {
-            assignmentId, status: "ACTIVE_VERIFIED", forkRepoId: { startsWith: "synthetic:fork:" },
-            repository: { githubRepoId: { startsWith: "synthetic:" } },
-          },
-          data: { status: "REVOKED", revokedAt: at },
-        });
-        await tx.repositoryAccessGrant.updateMany({
-          where: { assignmentId, status: { in: ["ACTIVE_VERIFIED", "PENDING_GRANT", "NOT_GRANTED"] } },
-          data: { status: "PENDING_REVOKE" },
-        });
-        const pending = await tx.repositoryAccessGrant.findFirst({
-          where: {
-            projectId: assignment.projectId,
-            OR: [
-              { status: { in: ["PENDING_REVOKE", "FAILED_RECONCILIATION"] } },
-              { userId, permission: "pull", assignmentId: null, status: { notIn: ["NOT_GRANTED", "REVOKED"] } },
-            ],
-          },
-          select: { id: true },
-        });
-        // Preserve the original routing policy. An unsafe revocation leaves the
-        // project in its current state so neither catalog can offer it again.
-        const acceptedDelivery = assignment.project.state === "STAKEHOLDER_ACCEPTANCE" && await tx.acceptanceRecord.findFirst({
-          where: { projectId: assignment.projectId, decision: "ACCEPTED", isInvalidated: false }, select: { id: true },
-        });
-        if (!pending && !acceptedDelivery && reopenableStates.has(assignment.project.state)) {
-          const changed = await tx.project.updateMany({
-            where: { id: assignment.projectId, version: assignment.project.version, state: assignment.project.state },
-            data: { state: "PUBLISHED", version: { increment: 1 } },
-          });
-          if (changed.count !== 1) throw new ClaimUnavailable();
-        }
-        await tx.auditEvent.createMany({ data: ["PROJECT_CLAIM_RELEASED", "IDENTITY_ACCESS_REVOKED"].map(action => ({
-          actorId: userId, action, entityType: "ProjectAssignment", entityId: assignmentId,
-        })) });
+        await releaseAssignment(tx, { assignmentId, userId, actorId: userId, slug, at: now() });
       });
     },
   };

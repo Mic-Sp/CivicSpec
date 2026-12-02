@@ -33,7 +33,6 @@ test.afterAll(async () => {
   await prisma.project.deleteMany({ where: { submissionId: { in: ownSubmissions.map(submission => submission.id) } } });
   await prisma.problemSubmission.deleteMany({ where: { ownerId: { in: ids } } });
   await prisma.organization.deleteMany({ where: { id: { in: ownOrganizations.map(organization => organization.id) } } });
-  await prisma.auditEvent.deleteMany({ where: { actorId: { in: ids } } });
   await prisma.user.deleteMany({ where: { id: { in: ids } } });
   const pairs = [
     ["sign-in-global", "global"], ["registration-global", "global"],
